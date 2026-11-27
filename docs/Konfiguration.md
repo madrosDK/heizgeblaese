@@ -7,3 +7,5 @@ Die Relais muessen schaltbare Boolean-Variablen sein. Stufe 1: Ausgang 1 EIN; St
 Der Wochenplan verwaltet die Zeiten selbst. Aktionen: AUS, Stufe 1, Stufe 2, Stufe 3. Die grafische Editorlogik von IP-Symcon kann bei neuen Bereichen eine angrenzende Stufe fortfuehren; AUS-Schaltpunkte explizit setzen.
 
 **Migration:** Bei einer bestehenden Instanz die angezeigten Zeilen Werkstatt/Garage einmal speichern, damit die Konfiguration in die neue Liste uebernommen wird. Vor dem Speichern sicherstellen, dass beide Zeilen komplett sind.
+
+Die Ruecklauftemperatur wird je Geblaese optional als Float-Originalvariable zugeordnet und im WebFront als Link mit der vorhandenen Archivhistorie angezeigt. Ohne Zuordnung wird kein Link angezeigt.

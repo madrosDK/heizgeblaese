@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4
+- Optionale Ruecklauftemperatur (Float) je Heizgeblaese in der Konfigurationsliste.
+- Anzeige als direkter Link auf die Originalvariable inklusive bestehender Archivhistorie.
+- Keine neue Messwertvariable und keine Aenderung an der Heiz- oder Pumpensteuerung.
+
 ## 2.3
 - Ventil-Istposition aus dem WebFront entfernt.
 - Bereits vorhandene Istpositions-Links werden beim Update geloescht; die Originalvariablen bleiben unveraendert.

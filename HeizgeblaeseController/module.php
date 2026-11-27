@@ -63,7 +63,7 @@ class HeizgeblaeseController extends IPSModule
                 if (isset($fans[$key])) { continue; }
                 $fan['Key'] = $key;
                 $fan['Name'] = trim((string) ($fan['Name'] ?? $key)) ?: $key;
-                foreach (['Out1', 'Out2', 'Valve', 'Temp', 'RoomTemp', 'Valve1', 'Valve2', 'Valve3'] as $field) {
+                foreach (['Out1', 'Out2', 'Valve', 'Temp', 'ReturnTemp', 'RoomTemp', 'Valve1', 'Valve2', 'Valve3'] as $field) {
                     $fan[$field] = (int) ($fan[$field] ?? 0);
                 }
                 foreach ([1, 2, 3] as $stage) { $fan['Valve' . $stage] = max(0, min(100, $fan['Valve' . $stage])); }
@@ -136,7 +136,7 @@ class HeizgeblaeseController extends IPSModule
                     $this->DeleteLegacyChild($schedule, 'Weekplan');
                     $this->DeleteLegacyChild($group, 'Group' . $key . 'Schedule');
                 }
-                foreach (['Mode','Stage','ActiveWindow','ValvePosition','TemperatureFloat','RoomTemperature'] as $suffix) {
+                foreach (['Mode','Stage','ActiveWindow','ValvePosition','TemperatureFloat','ReturnTemperature','RoomTemperature'] as $suffix) {
                     $this->DeleteLegacyChild($group, 'L_' . $key . $suffix);
                 }
                 $this->DeleteLegacyChild($this->InstanceID, 'Group' . $key);
@@ -613,6 +613,8 @@ class HeizgeblaeseController extends IPSModule
         }
         $this->LinkOriginal($dummy, $key . 'TemperatureFloat', 'Vorlauftemperatur',
             $key . 'Temp', 70, [2]);
+        $this->LinkOriginal($dummy, $key . 'ReturnTemperature', 'Ruecklauftemperatur',
+            $key . 'ReturnTemp', 75, [2]);
         $this->LinkOriginal($dummy, $key . 'RoomTemperature', 'Raumtemperatur',
             $key . 'RoomTemp', 80, [2]);
 

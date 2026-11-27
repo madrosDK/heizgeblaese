@@ -1,9 +1,9 @@
-# HeizgeblaeseController v2.3
+# HeizgeblaeseController v2.4
 
 Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
 
 ## Konfiguration
-In der editierbaren Liste Heizgeblaese je Geraet eine eindeutige Kennung, den Anzeigenamen, die zwei schaltbaren Boolean-Relaisvariablen, die schaltbare Ventilposition, optional Vorlauf- und Raumtemperatur sowie die Ventiloeffnung fuer Stufe 1, 2 und 3 hinterlegen. Die Kennung eines bereits eingerichteten Geblaeses nicht aendern, da damit die vorhandenen Variablen und Wochenplaene identifiziert werden.
+In der editierbaren Liste Heizgeblaese je Geraet eine eindeutige Kennung, den Anzeigenamen, die zwei schaltbaren Boolean-Relaisvariablen, die schaltbare Ventilposition, optional Vorlauf-, Ruecklauf- und Raumtemperatur sowie die Ventiloeffnung fuer Stufe 1, 2 und 3 hinterlegen. Die Kennung eines bereits eingerichteten Geblaeses nicht aendern, da damit die vorhandenen Variablen und Wochenplaene identifiziert werden.
 
 Bei einer bestehenden Installation mit Werkstatt und Garage werden die vorhandenen Einstellungen in der Konfigurationsansicht zur Uebernahme angeboten. Die Zeilen einmal speichern. Neue Installationen starten mit einer leeren Geblaeseliste.
 
