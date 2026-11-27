@@ -2,126 +2,228 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "Zentrale Steuerung fuer zwei 3-stufige Heizgeblaese und eine gemeinsame Pumpe. Es werden Variablen-IDs (nicht Instanz-IDs) benoetigt."
+      "caption": "Gemeinsame Pumpe fuer beliebig viele Heizgeblaese. Geblaese in der Liste hinzufuegen. Bestehende Installationen: Werkstatt/Garage werden zur Uebernahme angezeigt. Die Kennung (Key) nach dem Speichern nicht mehr aendern, sonst gehen die Zuordnungen zu bestehenden Wochenplaenen verloren."
+    },
+    {
+      "type": "List",
+      "name": "Fans",
+      "caption": "Heizgeblaese",
+      "rowCount": 8,
+      "add": true,
+      "delete": true,
+      "columns": [
+        {
+          "caption": "Kennung",
+          "name": "Key",
+          "width": "130px",
+          "add": "",
+          "edit": {
+            "type": "ValidationTextBox",
+            "caption": "Eindeutige Kennung ohne Leerzeichen (z.B. Halle1)"
+          }
+        },
+        {
+          "caption": "Bezeichnung",
+          "name": "Name",
+          "width": "180px",
+          "add": "",
+          "edit": {
+            "type": "ValidationTextBox",
+            "caption": "Name im WebFront"
+          }
+        },
+        {
+          "caption": "Relais 1",
+          "name": "Out1",
+          "width": "115px",
+          "add": 0,
+          "edit": {
+            "type": "SelectVariable",
+            "caption": "Relais 1"
+          }
+        },
+        {
+          "caption": "Relais 2",
+          "name": "Out2",
+          "width": "115px",
+          "add": 0,
+          "edit": {
+            "type": "SelectVariable",
+            "caption": "Relais 2"
+          }
+        },
+        {
+          "caption": "Ventilposition / Stellwert",
+          "name": "Valve",
+          "width": "115px",
+          "add": 0,
+          "edit": {
+            "type": "SelectVariable",
+            "caption": "Ventilposition / Stellwert"
+          },
+          "visible": false
+        },
+        {
+          "caption": "Vorlauftemperatur",
+          "name": "Temp",
+          "width": "115px",
+          "add": 0,
+          "edit": {
+            "type": "SelectVariable",
+            "caption": "Vorlauftemperatur"
+          },
+          "visible": false
+        },
+        {
+          "caption": "Raumtemperatur",
+          "name": "RoomTemp",
+          "width": "115px",
+          "add": 0,
+          "edit": {
+            "type": "SelectVariable",
+            "caption": "Raumtemperatur"
+          },
+          "visible": false
+        },
+        {
+          "caption": "Stufe 1 Ventil %",
+          "name": "Valve1",
+          "width": "110px",
+          "add": 100,
+          "edit": {
+            "type": "NumberSpinner",
+            "caption": "Ventiloeffnung Stufe 1 (%)",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "visible": false
+        },
+        {
+          "caption": "Stufe 2 Ventil %",
+          "name": "Valve2",
+          "width": "110px",
+          "add": 100,
+          "edit": {
+            "type": "NumberSpinner",
+            "caption": "Ventiloeffnung Stufe 2 (%)",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "visible": false
+        },
+        {
+          "caption": "Stufe 3 Ventil %",
+          "name": "Valve3",
+          "width": "110px",
+          "add": 100,
+          "edit": {
+            "type": "NumberSpinner",
+            "caption": "Ventiloeffnung Stufe 3 (%)",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "visible": false
+        }
+      ],
+      "loadValuesFromConfiguration": false,
+      "form": [
+        {
+          "type": "ValidationTextBox",
+          "name": "Key",
+          "caption": "Stabile Kennung (z.B. Halle1)",
+          "validate": "^[A-Za-z][A-Za-z0-9_]{0,30}$"
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "Name",
+          "caption": "Anzeigename",
+          "validate": ".+"
+        },
+        {
+          "type": "SelectVariable",
+          "name": "Out1",
+          "caption": "Shelly Ausgang 1 (Boolean)",
+          "validVariableTypes": [
+            0
+          ]
+        },
+        {
+          "type": "SelectVariable",
+          "name": "Out2",
+          "caption": "Shelly Ausgang 2 (Boolean)",
+          "validVariableTypes": [
+            0
+          ]
+        },
+        {
+          "type": "SelectVariable",
+          "name": "Valve",
+          "caption": "Ventil Position (schaltbar, Integer oder Float)",
+          "validVariableTypes": [
+            1,
+            2
+          ]
+        },
+        {
+          "type": "SelectVariable",
+          "name": "Temp",
+          "caption": "Vorlauftemperatur (optional)",
+          "validVariableTypes": [
+            2
+          ]
+        },
+        {
+          "type": "SelectVariable",
+          "name": "RoomTemp",
+          "caption": "Raumtemperatur (optional)",
+          "validVariableTypes": [
+            2
+          ]
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "Valve1",
+          "caption": "Ventiloeffnung Stufe 1 (%)",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "Valve2",
+          "caption": "Ventiloeffnung Stufe 2 (%)",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "Valve3",
+          "caption": "Ventiloeffnung Stufe 3 (%)",
+          "minimum": 0,
+          "maximum": 100
+        }
+      ]
+    },
+    {
+      "type": "SelectVariable",
+      "name": "PumpSwitch",
+      "caption": "Gemeinsame Pumpe - schaltbare Boolean-Variable"
+    },
+    {
+      "type": "NumberSpinner",
+      "name": "RefreshSeconds",
+      "caption": "Pruefintervall (Sekunden)",
+      "minimum": 2,
+      "maximum": 3600
+    },
+    {
+      "type": "CheckBox",
+      "name": "PumpWatchdog",
+      "caption": "Pumpenstatus zyklisch sicherstellen"
     },
     {
       "type": "Label",
-      "caption": "Zeitsteuerung: nativer Wochenplan im WebFront mit AUS sowie Stufe 1, 2, 3. Je Stufe eine Ventiloeffnung. Im Zeitmodus kann die Stufe manuell bis zum naechsten Schaltpunkt uebersteuert werden. Die Zeitsteuerung wird in anderen Modi ausgeblendet."
-    },
-    {
-      "type": "ExpansionPanel",
-      "caption": "Gemeinsame Pumpe",
-      "items": [
-        {
-          "type": "SelectVariable",
-          "name": "PumpSwitch",
-          "caption": "Pumpe: schaltbare Statusvariable (Boolean)"
-        }
-      ]
-    },
-    {
-      "type": "ExpansionPanel",
-      "caption": "Werkstatt",
-      "items": [
-        {
-          "type": "SelectVariable",
-          "name": "WorkshopOut1",
-          "caption": "Shelly Ausgang 1: Status"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "WorkshopOut2",
-          "caption": "Shelly Ausgang 2: Status 1"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "WorkshopValve",
-          "caption": "Ventil: Position (0–100 %)"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "WorkshopTemp",
-          "caption": "Ventil: Vorlauftemperatur (Float-Originalvariable / Archiv)"
-        },
-        {
-          "type": "NumberSpinner",
-          "name": "WorkshopValveDefault",
-          "caption": "Anfangswert Ventil-Sollwert bei erster Anlage (%)",
-          "minimum": 0,
-          "maximum": 100
-        },
-        {
-          "type": "SelectVariable",
-          "name": "WorkshopRoomTemp",
-          "caption": "Raumtemperatur (optional) (Float-Originalvariable / Archiv)"
-        }
-      ]
-    },
-    {
-      "type": "ExpansionPanel",
-      "caption": "Garage",
-      "items": [
-        {
-          "type": "SelectVariable",
-          "name": "GarageOut1",
-          "caption": "Shelly Ausgang 1: Status"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "GarageOut2",
-          "caption": "Shelly Ausgang 2: Status 1"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "GarageValve",
-          "caption": "Ventil: Position (0–100 %)"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "GarageTemp",
-          "caption": "Ventil: Vorlauftemperatur (Float-Originalvariable / Archiv)"
-        },
-        {
-          "type": "NumberSpinner",
-          "name": "GarageValveDefault",
-          "caption": "Anfangswert Ventil-Sollwert bei erster Anlage (%)",
-          "minimum": 0,
-          "maximum": 100
-        },
-        {
-          "type": "SelectVariable",
-          "name": "GarageRoomTemp",
-          "caption": "Raumtemperatur (optional) (Float-Originalvariable / Archiv)"
-        }
-      ]
-    },
-    {
-      "type": "ExpansionPanel",
-      "caption": "Betrieb",
-      "items": [
-        {
-          "type": "Label",
-          "caption": "Betriebsmodus wird je Heizgebläse über die Instanzvariable im Objektbaum eingestellt. Auto ist vorbereitet, schaltet aber noch nicht ein."
-        },
-        {
-          "type": "NumberSpinner",
-          "name": "RefreshSeconds",
-          "caption": "Status-/Temperaturabfrage (Sekunden)",
-          "minimum": 2,
-          "maximum": 3600
-        },
-        {
-          "type": "CheckBox",
-          "name": "PumpWatchdog",
-          "caption": "Pumpe bei erkanntem laufendem Geblaese automatisch sicherstellen"
-        }
-      ]
+      "caption": "Nur die Betriebsart und Geblaesestufe werden im WebFront bedient. Die Ventiloeffnung jeder Stufe wird ausschliesslich hier festgelegt. Die angezeigte Ventil-Istposition ist nur eine Rueckmeldung. Zeitsteuerung ueber den internen Wochenplan."
     }
   ],
-  "actions": [
-    {
-      "type": "Label",
-      "caption": "Wochenplan: AUS, Stufe 1, 2 und 3. Temperaturen, Ventil-Istposition und Pumpenstatus werden als Links auf Originalvariablen angezeigt."
-    }
-  ]
+  "actions": []
 }

@@ -1,0 +1,17 @@
+# HeizgeblaeseController v2.2
+
+Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
+
+## Konfiguration
+In der editierbaren Liste Heizgeblaese je Geraet eine eindeutige Kennung, den Anzeigenamen, die zwei schaltbaren Boolean-Relaisvariablen, die schaltbare Ventilposition, optional Vorlauf- und Raumtemperatur sowie die Ventiloeffnung fuer Stufe 1, 2 und 3 hinterlegen. Die Kennung eines bereits eingerichteten Geblaeses nicht aendern, da damit die vorhandenen Variablen und Wochenplaene identifiziert werden.
+
+Bei einer bestehenden Installation mit Werkstatt und Garage werden die vorhandenen Einstellungen in der Konfigurationsansicht zur Uebernahme angeboten. Die Zeilen einmal speichern. Neue Installationen starten mit einer leeren Geblaeseliste.
+
+## Bedienung
+Je Geblaese: Betriebsart AUS / Manuell / Zeitsteuerung / Auto (noch ohne Regelung), Stufe 0 bis 3. Die Oeffnung ist an die Stufe gekoppelt und im Konfigurationsformular festgelegt. Stufe 0 schliesst das Ventil. Zeitsteuerung verwendet den nativen IP-Symcon-Wochenplan (Aktionen AUS, Stufe 1-3). Im Zeitmodus gilt eine manuelle Stufenwahl bis zum naechsten Wochenplan-Schaltpunkt.
+
+## Hinweise
+* Alle Geblaese teilen sich eine Pumpe; nur bei ausgeschalteten Geblaesen wird sie ausgeschaltet. Rueckmeldungen muessen korrekt zugeordnet sein.
+* Messwertanzeigen verlinken Originalvariablen und deren ggf. vorhandene Archivhistorie. Der Ventil-Istwert wird ausschliesslich angezeigt, nicht vom Modul als Bedienvariable angeboten.
+* Vor dem Update die IP-Symcon-Konfiguration sichern. Alte Zeitfenster- und Ventil-Sollwert-Objekte werden bereinigt, die bestehenden Wochenplaene jedoch nicht automatisch geloescht.
+* Ungetestet an realen Shelly-Aktoren. Zuerst Schaltfolge und Pumpenabschaltung unter Aufsicht testen.

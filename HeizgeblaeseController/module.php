@@ -15,6 +15,7 @@ class HeizgeblaeseController extends IPSModule
         $this->RegisterPropertyInteger('GarageValveDefault', 100);
         $this->RegisterPropertyInteger('RefreshSeconds', 10);
         $this->RegisterPropertyBoolean('PumpWatchdog', true);
+        $this->RegisterPropertyString('Fans', '[]');
         $this->RegisterTimer('Refresh', 0, 'HGC_Refresh($_IPS[\'TARGET\']);');
     }
 
@@ -22,39 +23,130 @@ class HeizgeblaeseController extends IPSModule
     {
         parent::ApplyChanges();
         $this->SetupProfiles();
-        foreach (['Workshop' => 'Werkstatt', 'Garage' => 'Garage'] as $key => $label) {
-            $existed = @IPS_GetObjectIDByIdent($key . 'ValveTarget', $this->InstanceID) !== false;
-            $modeExisted = @IPS_GetObjectIDByIdent($key . 'Mode', $this->InstanceID) !== false;
-            $this->RegisterVariableInteger($key . 'Mode', $label . ' | Betriebsmodus', 'HGC.Mode', 10);
+        foreach ($this->GetFans() as $index => $fan) {
+            $key = $fan['Key'];
+            $label = $fan['Name'];
+            $existed = @IPS_GetObjectIDByIdent($key . 'Mode', $this->InstanceID) !== false;
+            $this->RegisterVariableInteger($key . 'Mode', $label . ' | Betriebsmodus', 'HGC.Mode', 100 + $index * 10);
             $this->EnableAction($key . 'Mode');
-            // Update von v1.1: bestehende manuelle Steuerung beibehalten.
-            // Neue Installationen starten im Modus AUS.
-            if (!$modeExisted) {
-                SetValueInteger($this->GetIDForIdent($key . 'Mode'), $existed ? 1 : 0);
-            }
-            $this->RegisterVariableInteger($key . 'Stage', $label . ' | Heizgebläse', 'HGC.Stage', 20);
+            if (!$existed) { SetValueInteger($this->GetIDForIdent($key . 'Mode'), 0); }
+            $this->RegisterVariableInteger($key . 'Stage', $label . ' | Geblaesestufe', 'HGC.Stage', 101 + $index * 10);
             $this->EnableAction($key . 'Stage');
-            $this->RegisterVariableInteger($key . 'ValveTarget', $label . ' | Ventil-Sollwert Manuell (gespeichert)', 'HGC.ValvePercent', 30);
-            $this->EnableAction($key . 'ValveTarget');
-            if (!$existed) {
-                SetValueInteger($this->GetIDForIdent($key . 'ValveTarget'), max(0, min(100, $this->ReadPropertyInteger($key . 'ValveDefault'))));
-            }
-            $this->RegisterVariableInteger($key . 'ActiveValve', $label . ' | Aktueller Ventil-Sollwert', 'HGC.ValvePercent', 40);
-            $this->RegisterVariableString($key . 'ActiveWindow', $label . ' | Zeitfenster aktiv', '', 50);
-            // Temperaturen und Ventil-Istwert werden ausschliesslich als Links
-            // auf die Originalvariablen angezeigt: inklusive deren Archivhistorie.
-            $this->BuildWebfront($key, $label);
+            $this->RegisterVariableString($key . 'ActiveWindow', $label . ' | Zeitsteuerung Status', '', 102 + $index * 10);
+            $this->BuildWebfront($key, $label, $index);
         }
         // Pumpen-Iststatus kommt direkt aus der zugeordneten Originalvariable.
         $this->RegisterVariableString('LastError', 'Letzte Fehlermeldung', '', 80);
         $this->RegisterVariableString('PumpDiagnostic', 'Pumpe | Diagnose', '', 75);
         $this->BuildPumpWebfront();
+        $this->CleanupRemovedFans();
         $this->CleanupLegacyObjects();
+        $this->SetBuffer('LastConfiguredFans', json_encode($this->GetFans()));
         $this->DeleteLegacyChild($this->InstanceID, 'PumpRunning');
         // Betriebs-Sollwerte nicht durch Konfigurationsspeicherung zuruecksetzen.
         // Beim Speichern oder Neustart keine Relais/Aktoren schalten.
         // Der Timer uebernimmt anschliessend die zeitabhaengige Regelung.
         $this->SetTimerInterval('Refresh', max(2, min(3600, $this->ReadPropertyInteger('RefreshSeconds'))) * 1000);
+    }
+
+    // IDs aus der alten Installation bleiben erhalten; bei einer Neuinstallation
+    // entstehen ohne Eintraege KEINE vorgegebenen Werkstatt/Garage-Objekte.
+    private function GetFans()
+    {
+        $configured = json_decode($this->ReadPropertyString('Fans'), true);
+        $fans = [];
+        if (is_array($configured)) {
+            foreach ($configured as $fan) {
+                if (!is_array($fan)) { continue; }
+                $key = (string) ($fan['Key'] ?? '');
+                if (!preg_match('/^[A-Za-z][A-Za-z0-9_]{0,30}$/', $key)) { continue; }
+                if (isset($fans[$key])) { continue; }
+                $fan['Key'] = $key;
+                $fan['Name'] = trim((string) ($fan['Name'] ?? $key)) ?: $key;
+                foreach (['Out1', 'Out2', 'Valve', 'Temp', 'RoomTemp', 'Valve1', 'Valve2', 'Valve3'] as $field) {
+                    $fan[$field] = (int) ($fan[$field] ?? 0);
+                }
+                foreach ([1, 2, 3] as $stage) { $fan['Valve' . $stage] = max(0, min(100, $fan['Valve' . $stage])); }
+                $fans[$key] = $fan;
+            }
+        }
+        // Einmalige Migrationsansicht fuer bestehende v2.1 Installationen.
+        // Nach Speichern der Liste ist ausschliesslich Fans massgeblich.
+        if (count($fans) === 0 && $this->ReadPropertyString('Fans') === '[]') {
+            foreach (['Workshop' => 'Werkstatt', 'Garage' => 'Garage'] as $key => $name) {
+                $oldGroup = @IPS_GetObjectIDByIdent('Group' . $key, $this->InstanceID);
+                if ($oldGroup === false) { continue; }
+                $fan = ['Key' => $key, 'Name' => $name];
+                foreach (['Out1','Out2','Valve','Temp','RoomTemp'] as $field) {
+                    $fan[$field] = $this->ReadPropertyInteger($key . $field);
+                }
+                foreach ([1,2,3] as $stage) {
+                    $old = @IPS_GetObjectIDByIdent($key . 'Preset' . $stage . 'Valve', $this->InstanceID);
+                    $fan['Valve' . $stage] = $old === false ? 100 : GetValueInteger($old);
+                }
+                $fans[$key] = $fan;
+            }
+        }
+        return array_values($fans);
+    }
+
+    public function GetConfigurationForm()
+    {
+        $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
+        $form['elements'][1]['values'] = $this->GetFans();
+        return json_encode($form);
+    }
+
+    private function Fan($key)
+    {
+        foreach ($this->GetFans() as $fan) { if ($fan['Key'] === $key) { return $fan; } }
+        throw new Exception('Heizgeblaese nicht konfiguriert: ' . $key);
+    }
+
+    private function FanProperty($key, $field)
+    {
+        $fan = $this->Fan($key);
+        return (int) ($fan[$field] ?? 0);
+    }
+
+    // Entfernte Geraete nur aus den vom Modul verwalteten Objekten bereinigen.
+    // Unbekannte eigene Kinder der Benutzer bleiben bestehen.
+    private function CleanupRemovedFans()
+    {
+        $previous = json_decode($this->GetBuffer('LastConfiguredFans'), true);
+        if (!is_array($previous)) { return; }
+        $active = array_column($this->GetFans(), 'Key');
+        foreach ($previous as $fan) {
+            $key = (string) ($fan['Key'] ?? '');
+            if ($key === '' || in_array($key, $active, true)) { continue; }
+            $group = @IPS_GetObjectIDByIdent('Group' . $key, $this->InstanceID);
+            // Sicherheitsorientiert: bei bereits aktivem Geblaese nicht automatisch
+            // dessen Ausgaenge trennen oder den Plan loeschen. Fehler anzeigen.
+            if ((int) ($fan['Out1'] ?? 0) > 0 && (int) ($fan['Out2'] ?? 0) > 0) {
+                try {
+                    if (GetValueBoolean((int) $fan['Out1']) || GetValueBoolean((int) $fan['Out2'])) {
+                        $this->Error('Heizgeblaese ' . $key . ' noch aktiv: bitte vor Entfernen ausschalten.');
+                        continue;
+                    }
+                } catch (Throwable $e) { continue; }
+            }
+            if ($group !== false) {
+                $schedule = @IPS_GetObjectIDByIdent('Group' . $key . 'Schedule', $group);
+                if ($schedule !== false) {
+                    $this->DeleteLegacyChild($schedule, 'Weekplan');
+                    $this->DeleteLegacyChild($group, 'Group' . $key . 'Schedule');
+                }
+                foreach (['Mode','Stage','ActiveWindow','ValvePosition','TemperatureFloat','RoomTemperature'] as $suffix) {
+                    $this->DeleteLegacyChild($group, 'L_' . $key . $suffix);
+                }
+                $this->DeleteLegacyChild($this->InstanceID, 'Group' . $key);
+            }
+            foreach (['Mode','Stage','ActiveWindow'] as $suffix) {
+                $this->DeleteLegacyChild($this->InstanceID, $key . $suffix);
+            }
+            $this->SetBuffer($key . 'DemandStage', '0');
+            $this->SetBuffer($key . 'ScheduleOverride', '');
+        }
     }
 
     private function SetupProfiles()
@@ -83,37 +175,29 @@ class HeizgeblaeseController extends IPSModule
 
     public function RequestAction($Ident, $Value)
     {
-        foreach (['Workshop', 'Garage'] as $key) {
-            if ($Ident === $key . 'Mode') {
-                $this->SetMode($key, (int) $Value);
-                return;
-            }
-            if ($Ident === $key . 'Stage') {
-                $this->SetStage($key, (int) $Value);
-                return;
-            }
-            if (preg_match('/^' . $key . 'Preset([1-3])(Valve)$/', $Ident, $preset)) {
-                $this->SetPreset($key, (int) $preset[1], $preset[2], (int) $Value);
-                return;
-            }
-            if ($Ident === $key . 'ValveTarget') {
-                $this->SetValveTarget($key, (int) $Value);
-                return;
-            }
+        foreach ($this->GetFans() as $fan) {
+            $key = $fan['Key'];
+            if ($Ident === $key . 'Mode') { $this->SetMode($key, (int) $Value); return; }
+            if ($Ident === $key . 'Stage') { $this->SetStage($key, (int) $Value); return; }
         }
         throw new Exception('Unbekannte Aktion: ' . $Ident);
     }
 
     private function CheckKey($key)
     {
-        if (!in_array($key, ['Workshop', 'Garage'], true)) {
-            throw new Exception('Unbekanntes Heizgeblaese.');
-        }
+        $this->Fan($key);
     }
 
     private function VariableID($property)
     {
         $id = $this->ReadPropertyInteger($property);
+        foreach ($this->GetFans() as $fan) {
+            if (strpos($property, $fan['Key']) === 0) {
+                $field = substr($property, strlen($fan['Key']));
+                if (array_key_exists($field, $fan)) { $id = (int) $fan[$field]; }
+                break;
+            }
+        }
         if ($id <= 0 || !IPS_VariableExists($id)) {
             throw new Exception('Variable nicht konfiguriert: ' . $property);
         }
@@ -215,7 +299,7 @@ class HeizgeblaeseController extends IPSModule
             throw new Exception('Geblaesestufe nur in Manuell oder Zeitsteuerung direkt einstellbar.');
         }
         try {
-            $target = GetValueInteger($this->GetIDForIdent($key . 'ValveTarget'));
+            $target = $stage > 0 ? $this->FanProperty($key, 'Valve' . $stage) : 0;
             if ($mode === 2) {
                 // Nur bis zum naechsten tatsaechlichen Schaltpunkt des Wochenplans.
                 $state = $this->FindWindow($key, time());
@@ -225,34 +309,6 @@ class HeizgeblaeseController extends IPSModule
                 ]));
             }
             $this->ApplyOutput($key, $stage, $stage > 0 ? $target : 0);
-            $this->ClearError();
-        } catch (Throwable $e) {
-            $this->Error($e->getMessage());
-            throw $e;
-        }
-    }
-
-    public function SetValveTarget($key, $target)
-    {
-        $this->CheckKey($key);
-        if ($target < 0 || $target > 100) {
-            throw new Exception('Ventil-Sollwert muss zwischen 0 und 100 liegen.');
-        }
-        try {
-            // Der manuelle Sollwert bleibt im Zeitmodus/Auto/AUS gespeichert, ohne den Fahrplan zu ueberschreiben.
-            if (in_array($this->GetMode($key), [1, 2], true) && $this->CurrentStage($key) > 0
-                && ($this->GetMode($key) === 1 || $this->GetBuffer($key . 'ScheduleOverride') !== '')) {
-                $this->WriteIfDifferent($key . 'Valve', $target);
-                SetValueInteger($this->GetIDForIdent($key . 'ActiveValve'), $target);
-                if ($this->GetMode($key) === 2) {
-                    $override = json_decode($this->GetBuffer($key . 'ScheduleOverride'), true);
-                    if (is_array($override)) {
-                        $override['Valve'] = $target;
-                        $this->SetBuffer($key . 'ScheduleOverride', json_encode($override));
-                    }
-                }
-            }
-            SetValueInteger($this->GetIDForIdent($key . 'ValveTarget'), $target);
             $this->ClearError();
         } catch (Throwable $e) {
             $this->Error($e->getMessage());
@@ -270,7 +326,6 @@ class HeizgeblaeseController extends IPSModule
         if ($stage > 0) {
             $this->SetBuffer($key . 'DemandStage', (string) $stage);
         }
-        $other = $key === 'Workshop' ? 'Garage' : 'Workshop';
         if ($stage > 0) {
             // Vor jedem Relais-EIN Pumpe anfordern, Ventil auf Ziel bringen.
             $this->WriteIfDifferent('PumpSwitch', true);
@@ -300,7 +355,6 @@ class HeizgeblaeseController extends IPSModule
         // Auch bei bereits ausgeschalteten Geblaesen Pumpenstatus zyklisch pruefen.
         $this->ReconcilePump();
         SetValueInteger($this->GetIDForIdent($key . 'Stage'), $this->CurrentStage($key));
-        SetValueInteger($this->GetIDForIdent($key . 'ActiveValve'), $valve);
         $this->RefreshStatus();
     }
 
@@ -353,7 +407,7 @@ class HeizgeblaeseController extends IPSModule
                     return ['Stage' => 0, 'Valve' => 0, 'Text' => 'AUS (Wochenplan)', 'Signature' => $signature];
                 }
                 $stage = $action;
-                $valve = GetValueInteger($this->GetIDForIdent($key . 'Preset' . $action . 'Valve'));
+                $valve = $this->FanProperty($key, 'Valve' . $action);
                 return ['Stage' => $stage, 'Valve' => $valve,
                     'Text' => 'Stufe ' . $action . ' (Wochenplan)', 'Signature' => $signature];
             }
@@ -361,30 +415,8 @@ class HeizgeblaeseController extends IPSModule
         return null;
     }
 
-    private function SetPreset($key, $slot, $field, $value)
-    {
-        $this->CheckKey($key);
-        $limit = $field === 'Stage' ? 3 : 100;
-        if ($value < 0 || $value > $limit) {
-            throw new Exception('Ungueltiger Profilwert.');
-        }
-        SetValueInteger($this->GetIDForIdent($key . 'Preset' . $slot . $field), $value);
-        if ($this->GetMode($key) === 2) {
-            $this->EvaluateSchedules();
-        }
-    }
-
     private function EnsureWeekplan($key, $parent)
     {
-        for ($n = 1; $n <= 3; $n++) {
-            $ident = $key . 'Preset' . $n . 'Valve';
-            $old = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
-            $this->RegisterVariableInteger($ident, 'Stufe ' . $n . ' | Ventiloeffnung', 'HGC.ValvePercent', 200 + $n * 10);
-            $this->EnableAction($ident);
-            if ($old === false) {
-                SetValueInteger($this->GetIDForIdent($ident), 100);
-            }
-        }
         $id = @IPS_GetObjectIDByIdent('Weekplan', $parent);
         $fresh = $id === false;
         if ($fresh) {
@@ -419,7 +451,8 @@ class HeizgeblaeseController extends IPSModule
 
     public function EvaluateSchedules()
     {
-        foreach (['Workshop', 'Garage'] as $key) {
+        foreach ($this->GetFans() as $fan) {
+            $key = $fan['Key'];
             if ($this->GetMode($key) !== 2) {
                 continue;
             }
@@ -441,14 +474,13 @@ class HeizgeblaeseController extends IPSModule
                 }
                 $actual = $this->CurrentStage($key);
                 $needChange = $actual !== $stage;
-                if (!$needChange && $this->ReadPropertyInteger($key . 'Valve') > 0) {
+                if (!$needChange && $this->FanProperty($key, 'Valve') > 0) {
                     $needChange = $this->ReadValve($key) !== $valve;
                 }
                 if ($needChange) {
                     $this->ApplyOutput($key, $stage, $valve);
                 }
-                SetValueInteger($this->GetIDForIdent($key . 'ActiveValve'), $valve);
-                SetValueString($this->GetIDForIdent($key . 'ActiveWindow'), $text);
+                        SetValueString($this->GetIDForIdent($key . 'ActiveWindow'), $text);
                 $this->ClearError();
             } catch (Throwable $e) {
                 try {
@@ -474,7 +506,8 @@ class HeizgeblaeseController extends IPSModule
 
     private function RefreshStatus()
     {
-        foreach (['Workshop', 'Garage'] as $key) {
+        foreach ($this->GetFans() as $fan) {
+            $key = $fan['Key'];
             try {
                 $stage = $this->CurrentStage($key);
                 SetValueInteger($this->GetIDForIdent($key . 'Stage'), $stage);
@@ -526,7 +559,14 @@ class HeizgeblaeseController extends IPSModule
     {
         $linkIdent = 'L_' . $ident;
         $old = @IPS_GetObjectIDByIdent($linkIdent, $parent);
-        $target = $this->ReadPropertyInteger($property);
+        $target = 0;
+        foreach ($this->GetFans() as $fan) {
+            if (strpos($property, $fan['Key']) === 0) {
+                $target = (int) ($fan[substr($property, strlen($fan['Key']))] ?? 0);
+                break;
+            }
+        }
+        if ($property === 'PumpSwitch') { $target = $this->ReadPropertyInteger('PumpSwitch'); }
         if ($target > 0 && IPS_VariableExists($target)
             && in_array(IPS_GetVariable($target)['VariableType'], $allowedTypes, true)) {
             if ($old !== false && IPS_GetObject($old)['ObjectType'] !== 6) {
@@ -546,12 +586,12 @@ class HeizgeblaeseController extends IPSModule
         return IPS_GetObjectIDByIdent($ident, $parent);
     }
 
-    private function BuildWebfront($key, $label)
+    private function BuildWebfront($key, $label, $index)
     {
         $dummy = $this->EnsureDummy('Group' . $key, $label, $this->InstanceID,
-            $key === 'Workshop' ? 10 : 20);
+            10 + $index * 10);
         $items = [
-            'Mode' => 'Betriebsart', 'Stage' => 'Luefterstufe', 'ValveTarget' => 'Ventil | Manuell',
+            'Mode' => 'Betriebsart', 'Stage' => 'Luefterstufe',
             'ActiveWindow' => 'Aktives Zeitfenster'
         ];
         $pos = 10;
@@ -593,10 +633,6 @@ class HeizgeblaeseController extends IPSModule
 
         $scheduleDummy = $this->EnsureDummy('Group' . $key . 'Schedule', 'Zeitsteuerung', $dummy, 100);
         $this->EnsureWeekplan($key, $scheduleDummy);
-        $presetDummy = $this->EnsureDummy('Group' . $key . 'Presets', 'Ventiloeffnung je Stufe', $scheduleDummy, 20);
-        for ($n = 1; $n <= 3; $n++) {
-            $this->LinkVariable($presetDummy, $key . 'Preset' . $n . 'Valve', 'Stufe ' . $n . ' | Ventil (%)', $n * 20);
-        }
         $this->UpdateScheduleVisibility($key);
     }
 
@@ -629,6 +665,7 @@ class HeizgeblaeseController extends IPSModule
             if ($type === 2) { IPS_DeleteVariable($id); }
             elseif ($type === 6) { IPS_DeleteLink($id); }
             elseif ($type === 1) { IPS_DeleteInstance($id); }
+            elseif ($type === 4) { IPS_DeleteEvent($id); }
         } catch (Throwable $e) {
             $this->SendDebug('Bereinigung', $ident . ': ' . $e->getMessage(), 0);
         }
@@ -647,7 +684,7 @@ class HeizgeblaeseController extends IPSModule
 
     private function CleanupLegacyObjects()
     {
-        foreach (['Workshop', 'Garage'] as $key) {
+        foreach (array_unique(array_merge(['Workshop', 'Garage'], array_column($this->GetFans(), 'Key'))) as $key) {
             $group = @IPS_GetObjectIDByIdent('Group' . $key, $this->InstanceID);
             $schedule = $group === false ? false : @IPS_GetObjectIDByIdent('Group' . $key . 'Schedule', $group);
             $presets = $schedule === false ? false : @IPS_GetObjectIDByIdent('Group' . $key . 'Presets', $schedule);
@@ -669,6 +706,17 @@ class HeizgeblaeseController extends IPSModule
                 $this->DeleteLegacyChild($this->InstanceID, $key . 'Preset' . $n . 'Stage');
             }
             $this->DeleteLegacyChild($this->InstanceID, $key . 'Preset4Valve');
+            foreach (['ValveTarget', 'ActiveValve'] as $obsolete) {
+                $this->DeleteLegacyChild($group, 'L_' . $key . $obsolete);
+                $this->DeleteLegacyChild($this->InstanceID, $key . $obsolete);
+            }
+            if ($this->ReadPropertyString('Fans') !== '[]') {
+            for ($stage = 1; $stage <= 3; $stage++) {
+                $this->DeleteLegacyChild($presets, 'L_' . $key . 'Preset' . $stage . 'Valve');
+                $this->DeleteLegacyChild($this->InstanceID, $key . 'Preset' . $stage . 'Valve');
+            }
+            $this->DeleteLegacyChild($schedule, 'Group' . $key . 'Presets');
+            }
             // Alte Ganzzahl-Temperaturen wurden bereits durch Float ersetzt.
             $this->DeleteLegacyChild($group, 'L_' . $key . 'Temperature');
             $this->DeleteLegacyChild($this->InstanceID, $key . 'Temperature');
@@ -692,30 +740,30 @@ class HeizgeblaeseController extends IPSModule
     // im zyklischen Refresh pumpenschaltzustand erneut pruefen und AUS anfordern.
     private function ReconcilePump()
     {
-        try {
-            $workshop = $this->CurrentStage('Workshop');
-            $garage = $this->CurrentStage('Garage');
-        } catch (Throwable $e) {
-            SetValueString($this->GetIDForIdent('PumpDiagnostic'),
-                'Pumpe nicht automatisch ausgeschaltet: Geblaesezustand unbekannt (' . $e->getMessage() . ')');
-            return; // Im Zweifelsfall nie die Pumpe unter einem laufenden Luefter ausschalten.
+        $demand = false;
+        foreach ($this->GetFans() as $fan) {
+            $key = $fan['Key'];
+            try {
+                if ($this->CurrentStage($key) > 0 || (int) $this->GetBuffer($key . 'DemandStage') > 0) {
+                    $demand = true;
+                }
+            } catch (Throwable $e) {
+                SetValueString($this->GetIDForIdent('PumpDiagnostic'),
+                    'Pumpe bleibt eingeschaltet: Rueckmeldung unklar (' . $key . ': ' . $e->getMessage() . ')');
+                return;
+            }
         }
         try {
             $pump = $this->ReadBool('PumpSwitch');
-            $demand = $workshop > 0 || $garage > 0
-                || (int) $this->GetBuffer('WorkshopDemandStage') > 0
-                || (int) $this->GetBuffer('GarageDemandStage') > 0;
             if (!$demand && $pump) {
                 $this->Write('PumpSwitch', false);
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'AUS angefordert: beide Luefter AUS');
+                SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'AUS angefordert: alle Geblaese AUS');
             } elseif ($demand && !$pump && $this->ReadPropertyBoolean('PumpWatchdog')) {
                 $this->Write('PumpSwitch', true);
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'EIN angefordert: Luefter aktiv');
+                SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'EIN angefordert: Geblaese aktiv');
             } else {
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'),
-                    $demand ? 'Pumpe erforderlich' : 'Kein Waermebedarf / Pumpe AUS');
+                SetValueString($this->GetIDForIdent('PumpDiagnostic'), $demand ? 'Pumpe erforderlich' : 'Pumpe AUS / kein Bedarf');
             }
-            // Tatsachenstatus (keine angenommene Sofortbestaetigung)
         } catch (Throwable $e) {
             $this->Error('Pumpensteuerung: ' . $e->getMessage());
             SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'FEHLER: ' . $e->getMessage());

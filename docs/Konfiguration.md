@@ -1,0 +1,9 @@
+# Konfiguration und Betrieb
+
+Die Kennung ist ein stabiler interner Ident und darf nur aus Buchstaben, Zahlen und Unterstrich bestehen, beginnend mit einem Buchstaben. Sie sollte nach Anlage nicht geaendert werden. Die Beschriftung kann jederzeit geaendert werden.
+
+Die Relais muessen schaltbare Boolean-Variablen sein. Stufe 1: Ausgang 1 EIN; Stufe 2: Ausgang 2 EIN; Stufe 3: beide EIN. Stufe 0: beide AUS und Ventil 0 %. Bei Bedarf startet die gemeinsame Pumpe vor dem Einschalten der Relais.
+
+Der Wochenplan verwaltet die Zeiten selbst. Aktionen: AUS, Stufe 1, Stufe 2, Stufe 3. Die grafische Editorlogik von IP-Symcon kann bei neuen Bereichen eine angrenzende Stufe fortfuehren; AUS-Schaltpunkte explizit setzen.
+
+**Migration:** Bei einer bestehenden Instanz die angezeigten Zeilen Werkstatt/Garage einmal speichern, damit die Konfiguration in die neue Liste uebernommen wird. Vor dem Speichern sicherstellen, dass beide Zeilen komplett sind.
