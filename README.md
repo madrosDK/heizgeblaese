@@ -1,4 +1,4 @@
-# HeizgeblaeseController v2.4
+# HeizgeblaeseController v2.5
 
 Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
 

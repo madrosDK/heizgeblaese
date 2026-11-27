@@ -190,12 +190,21 @@ class HeizgeblaeseController extends IPSModule
 
     private function VariableID($property)
     {
-        $id = $this->ReadPropertyInteger($property);
-        foreach ($this->GetFans() as $fan) {
-            if (strpos($property, $fan['Key']) === 0) {
-                $field = substr($property, strlen($fan['Key']));
-                if (array_key_exists($field, $fan)) { $id = (int) $fan[$field]; }
-                break;
+        // Nur PumpSwitch ist eine eigenstaendige Instanzeigenschaft.
+        // Geraetespezifische IDs liegen seit v2.2 ausschliesslich in Fans.
+        // ReadPropertyInteger() auf z.B. WorkshopOut1 waere bei neuen
+        // Geraetekennungen nicht gueltig und erzeugt PHP-Warnungen.
+        if ($property === 'PumpSwitch') {
+            $id = $this->ReadPropertyInteger('PumpSwitch');
+        } else {
+            $id = 0;
+            foreach ($this->GetFans() as $fan) {
+                foreach (['Out1', 'Out2', 'Valve'] as $field) {
+                    if ($property === $fan['Key'] . $field) {
+                        $id = (int) $fan[$field];
+                        break 2;
+                    }
+                }
             }
         }
         if ($id <= 0 || !IPS_VariableExists($id)) {

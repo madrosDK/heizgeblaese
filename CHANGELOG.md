@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5
+- Fehler in der Variablenzuordnung bei dynamisch konfigurierten Heizgeblaesen behoben.
+- Geraeteausgaenge und Ventil werden ausschliesslich aus der Fans-Konfigurationsliste gelesen.
+- Behebt Warnungen zu nicht vorhandenen Eigenschaften wie WorkshopOut1 und WorkshopValve.
+- Keine Aenderung an Wochenplaenen, Variablenstruktur oder Schaltfolge.
+
 ## 2.4
 - Optionale Ruecklauftemperatur (Float) je Heizgeblaese in der Konfigurationsliste.
 - Anzeige als direkter Link auf die Originalvariable inklusive bestehender Archivhistorie.
