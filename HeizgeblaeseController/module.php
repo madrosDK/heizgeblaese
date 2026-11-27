@@ -601,15 +601,10 @@ class HeizgeblaeseController extends IPSModule
             if ($link !== false) { IPS_SetHidden($link, false); }
             $pos += 10;
         }
-        // Die Istposition ist eine reine Rueckmeldung. Den Link (nicht die
-        // Originalvariable!) fuer die Visualisierung deaktivieren, damit er
-        // keine Stellbefehle direkt am Ventil ausloesen kann.
-        $this->LinkOriginal($dummy, $key . 'ValvePosition', 'Ventil | Istposition',
-            $key . 'Valve', 60, [1, 2]);
-        $valvePositionLink = @IPS_GetObjectIDByIdent('L_' . $key . 'ValvePosition', $dummy);
-        if ($valvePositionLink !== false && IPS_GetObject($valvePositionLink)['ObjectType'] === 6) {
-            IPS_SetDisabled($valvePositionLink, true);
-        }
+        // Die Ventil-Istposition wird nicht mehr im WebFront angezeigt.
+        // Vorhandenen Link aus frueheren Versionen entfernen, niemals
+        // die Originalvariable (sie bleibt fuer die Ventilsteuerung erhalten).
+        $this->DeleteLegacyChild($dummy, 'L_' . $key . 'ValvePosition');
         // Der aktive interne Sollwert wird fuer die Regelung weiter benoetigt,
         // soll jedoch nicht als dritte Ventilanzeige im WebFront erscheinen.
         $oldActiveValveLink = @IPS_GetObjectIDByIdent('L_' . $key . 'ActiveValve', $dummy);

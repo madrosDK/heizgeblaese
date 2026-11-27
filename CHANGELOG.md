@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3
+- Ventil-Istposition aus dem WebFront entfernt.
+- Bereits vorhandene Istpositions-Links werden beim Update geloescht; die Originalvariablen bleiben unveraendert.
+- Ventilsteuerung und sonstige Anzeigen unveraendert.
+
 ## 2.2
 - Heizgeblaese dynamisch per Konfigurationsliste statt fest Werkstatt/Garage.
 - Gemeinsame Pumpe fuer alle konfigurierten Geblaese.
