@@ -12,3 +12,5 @@ Die Ruecklauftemperatur wird je Geblaese optional als Float-Originalvariable zug
 
 ### Vorheizen (zwei Phasen, nur morgen)
 Im Konfigurationsformular je Geblaese: Phase 1 Beginn (`PreheatFrom`), Phase 1 Ende / Phase 2 Beginn (`PreheatTo`), Phase 1 Stufe (`PreheatStage`), Phase 2 Ende (`Preheat2To`), Phase 2 Stufe (`Preheat2Stage`). Gueltige Reihenfolge: Beginn < Wechsel < Ende, innerhalb desselben Tages. Beispiel: 04:00-08:00 Stufe 2, danach 08:00-18:00 Stufe 1. Die Ventilposition folgt automatisch der Stufe. Der WebFront-Schalter **Vorheizen** plant bei **An** beide Phasen ausschliesslich fuer morgen; **Aus** bricht ab. Die normale Wochenplanung bleibt unveraendert, ihre Steuerung wird nach Ende der Vorheizung wieder aktiv. Bereits geplante v2.7-Auftraege bleiben bis zum Ende in ihrer bisherigen Form aktiv.
+
+Der Vorheizschalter im WebFront verwendet das native IP-Symcon-Profil `~Switch` (Standardfarben).

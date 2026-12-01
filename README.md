@@ -1,4 +1,4 @@
-# HeizgeblaeseController v2.9
+# HeizgeblaeseController v2.10
 
 Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
 
@@ -19,5 +19,8 @@ Je Geblaese: Betriebsart AUS / Manuell / Zeitsteuerung / Auto (noch ohne Regelun
 ### Einmaliges Vorheizen
 Je Geblaese in der Konfiguration Beginn, Ende (HH:MM) und Stufe 1-3 festlegen. Im WebFront mit dem Boolean-Schalter **Vorheizen: An** fuer morgen einplanen; **Aus** bricht den Auftrag ab. Der Wochenplan wird nicht geaendert. Nach Ablauf wird der bestehende Betriebsmodus wiederhergestellt. Bei Endzeit vor der Startzeit reicht das Fenster bis in den uebernaechsten Tag.
 
-### Vorheizen im WebFront (v2.9)
+### Vorheizen im WebFront (v2.10)
 Vorheizen wird als Aus/An-Schalter je Geblaese angezeigt. An plant die beiden Phasen fuer morgen, Aus storniert die Planung. Die bestehende Planung bleibt auch beim Update erhalten.
+
+### Schalterprofil (v2.10)
+Der Vorheizschalter verwendet das native IP-Symcon-Profil `~Switch` mit dessen Standardfarben. Keine eigenen Farb-Assoziationen. Bestehende Boolean-Variablen werden bei der Konfigurationsanwendung umgestellt.

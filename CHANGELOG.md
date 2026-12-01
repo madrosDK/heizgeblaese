@@ -1,3 +1,8 @@
+## 2.10
+- Vorheizen nutzt das native IP-Symcon-Boolean-Profil `~Switch` mit Standardfarben statt des eigenen Profils.
+- Bereits bestehende Vorheizvariablen werden beim Update auf `~Switch` umgestellt.
+- Keine Aenderungen an Vorheizplanung, Wochenplaenen, Ventilen oder Pumpe.
+
 ## 2.9
 - Vorheizen je Geblaese jetzt als echter Boolean-Schalter Aus/An im WebFront.
 - Einmalige Migration des alten Integer-Buttons ohne Loeschen der gespeicherten Vorheizplanung.

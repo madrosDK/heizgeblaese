@@ -36,7 +36,9 @@ class HeizgeblaeseController extends IPSModule
             $this->EnableAction($key . 'Stage');
             $this->RegisterVariableString($key . 'ActiveWindow', $label . ' | Zeitsteuerung Status', '', 102 + $index * 10);
             $this->MigratePreheatVariable($key);
-            $this->RegisterVariableBoolean($key . 'Preheat', $label . ' | Vorheizen', 'HGC.PreheatSwitch', 103 + $index * 10);
+            $this->RegisterVariableBoolean($key . 'Preheat', $label . ' | Vorheizen', '~Switch', 103 + $index * 10);
+            // Auch bestehende v2.9-Variablen auf das native Standardprofil umstellen.
+            IPS_SetVariableCustomProfile($this->GetIDForIdent($key . 'Preheat'), '~Switch');
             $this->EnableAction($key . 'Preheat');
             $plans = $this->GetPreheatPlans();
             SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), isset($plans[$key]));
@@ -208,11 +210,6 @@ class HeizgeblaeseController extends IPSModule
         foreach ([0 => 'AUS', 1 => 'Manuell', 2 => 'Zeitsteuerung', 3 => 'Auto (vorbereitet)'] as $index => $caption) {
             IPS_SetVariableProfileAssociation('HGC.Mode', $index, $caption, '', 0);
         }
-        if (!IPS_VariableProfileExists('HGC.PreheatSwitch')) {
-            IPS_CreateVariableProfile('HGC.PreheatSwitch', 0);
-        }
-        IPS_SetVariableProfileAssociation('HGC.PreheatSwitch', 0, 'Aus', '', 0x888888);
-        IPS_SetVariableProfileAssociation('HGC.PreheatSwitch', 1, 'An', '', 0x4CDE9B);
         if (!IPS_VariableProfileExists('HGC.ValvePercent')) {
             IPS_CreateVariableProfile('HGC.ValvePercent', 1);
         }
