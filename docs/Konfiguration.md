@@ -20,3 +20,6 @@ Betriebsart, Luefterstufe, Vorheizen und Zeitstatus werden als echte Modulvariab
 
 ### Betriebsart und direkte Stufenwahl (2.12)
 Nur AUS, Manuell und Zeitsteuerung stehen zur Verfuegung. Ein historischer AUTO-Wert wird beim Update auf AUS gesetzt. Bei direkter Stufenwahl in AUS schaltet das Modul auf Manuell um; in Zeitsteuerung gilt eine manuelle Stufenwahl bis zum naechsten Schaltpunkt.
+
+### Ventiloeffnung im WebFront
+Je Heizgeblaese wird die originale Ventilpositionsvariable als deaktivierter Link „Ventiloeffnung“ angezeigt. Der Link dient nur zur Anzeige und ist im WebFront nicht bedienbar. Die Steuerung erfolgt ausschliesslich ueber das Modul.

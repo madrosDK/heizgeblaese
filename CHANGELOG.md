@@ -1,3 +1,8 @@
+## 2.13
+- Ventiloeffnung je Geblaese als Link zur originalen Ventilpositionsvariable im WebFront anzeigen.
+- Link fuer Bedienung deaktiviert; Originalvariable und Ventilsteuerung bleiben unveraendert.
+- Keine neue Messwertvariable; bestehende Archivdaten bleiben erhalten.
+
 ## 2.12
 - Betriebsart AUTO (ohne Funktion) vollstaendig aus dem Bedienprofil entfernt; bestehender AUTO-Zustand wird auf AUS umgestellt.
 - Luefterstufe direkt bei Betriebsart AUS waehlbar: schaltet automatisch auf Manuell statt Fehlermeldung.

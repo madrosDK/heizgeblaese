@@ -857,6 +857,15 @@ class HeizgeblaeseController extends IPSModule
         if ($oldActiveValveLink !== false && IPS_GetObject($oldActiveValveLink)['ObjectType'] === 6) {
             IPS_DeleteLink($oldActiveValveLink);
         }
+        // Originale Ventilposition nur zur Visualisierung verlinken.
+        // Der Link selbst ist im WebFront deaktiviert, die Originalvariable
+        // und die steuernde RequestAction bleiben unveraendert.
+        $this->LinkOriginal($dummy, $key . 'ValveDisplay', 'Ventiloeffnung',
+            $key . 'Valve', 60, [1, 2]);
+        $valveDisplayLink = @IPS_GetObjectIDByIdent('L_' . $key . 'ValveDisplay', $dummy);
+        if ($valveDisplayLink !== false && IPS_GetObject($valveDisplayLink)['ObjectType'] === 6) {
+            IPS_SetDisabled($valveDisplayLink, true);
+        }
         $this->LinkOriginal($dummy, $key . 'TemperatureFloat', 'Vorlauftemperatur',
             $key . 'Temp', 70, [2]);
         $this->LinkOriginal($dummy, $key . 'ReturnTemperature', 'Ruecklauftemperatur',
