@@ -2,7 +2,7 @@
 
 class HeizgeblaeseController extends IPSModule
 {
-    // Betriebsarten: 0=AUS, 1=Manuell, 2=Zeitsteuerung, 3=Auto (noch nicht aktiv).
+    // Betriebsarten: 0=AUS, 1=Manuell, 2=Zeitsteuerung.
     public function Create()
     {
         parent::Create();
@@ -35,7 +35,10 @@ class HeizgeblaeseController extends IPSModule
             $modeExists = $this->FindManagedVariable($key . 'Mode', $group) !== false;
             $this->EnsureFanControl($group, $key . 'Mode', 'Betriebsart', 1,
                 'HGC.Mode', 10, true);
-            if (!$modeExists) { SetValueInteger($this->ManagedVariableID($key . 'Mode'), 0); }
+            if (!$modeExists || GetValueInteger($this->ManagedVariableID($key . 'Mode')) === 3) {
+                // Historischen, unimplementierten AUTO-Modus sicher auf AUS migrieren.
+                SetValueInteger($this->ManagedVariableID($key . 'Mode'), 0);
+            }
             $this->EnsureFanControl($group, $key . 'Stage', 'Luefterstufe', 1,
                 'HGC.Stage', 20, true);
             $this->EnsureFanControl($group, $key . 'ActiveWindow', 'Aktives Zeitfenster', 3,
@@ -214,8 +217,10 @@ class HeizgeblaeseController extends IPSModule
         if (!IPS_VariableProfileExists('HGC.Mode')) {
             IPS_CreateVariableProfile('HGC.Mode', 1);
         }
-        IPS_SetVariableProfileValues('HGC.Mode', 0, 3, 1);
-        foreach ([0 => 'AUS', 1 => 'Manuell', 2 => 'Zeitsteuerung', 3 => 'Auto (vorbereitet)'] as $index => $caption) {
+        IPS_SetVariableProfileValues('HGC.Mode', 0, 2, 1);
+        // Bestehende Profile werden bei Updates wiederverwendet: alte AUTO-Aktion entfernen.
+        IPS_SetVariableProfileAssociation('HGC.Mode', 3, '', '', -1);
+        foreach ([0 => 'AUS', 1 => 'Manuell', 2 => 'Zeitsteuerung'] as $index => $caption) {
             IPS_SetVariableProfileAssociation('HGC.Mode', $index, $caption, '', 0);
         }
         if (!IPS_VariableProfileExists('HGC.ValvePercent')) {
@@ -393,7 +398,7 @@ class HeizgeblaeseController extends IPSModule
         }
     }
 
-    // Diese Routine wird auch bei Modus AUS, Manuell und AUTO aufgerufen.
+    // Diese Routine wird auch bei Modus AUS und Manuell aufgerufen.
     // Nur im vorher geplanten einmaligen Zeitfenster uebersteuert sie den Modus.
     private function EvaluatePreheat()
     {
@@ -450,8 +455,8 @@ class HeizgeblaeseController extends IPSModule
     public function SetMode($key, $mode)
     {
         $this->CheckKey($key);
-        if ($mode < 0 || $mode > 3) {
-            throw new Exception('Betriebsmodus ausserhalb 0..3.');
+        if ($mode < 0 || $mode > 2) {
+            throw new Exception('Betriebsmodus ausserhalb 0..2.');
         }
         $id = $this->ManagedVariableID($key . 'Mode');
         if (GetValueInteger($id) === $mode) {
@@ -459,7 +464,6 @@ class HeizgeblaeseController extends IPSModule
         }
         try {
             // Umschalten aus Manuell/Zeit: aus Sicherheitsgruenden erst abschalten.
-            // Auto besitzt noch keine Raumtemperatursteuerung und bleibt AUS.
             if (!$this->PreheatIsActive($key)) { $this->ApplyOutput($key, 0, 0); }
             SetValueInteger($id, $mode);
             $this->SetBuffer($key . 'ScheduleOverride', '');
@@ -484,8 +488,12 @@ class HeizgeblaeseController extends IPSModule
             throw new Exception('Ungueltige Geblaesestufe.');
         }
         $mode = $this->GetMode($key);
+        // Auch aus AUS direkt eine Stufe waehlen koennen: dabei auf Manuell wechseln.
+        // In Zeitsteuerung bleibt die temporaere Uebersteuerung bis zum naechsten
+        // Schaltpunkt erhalten. Vorheizauftraege werden nicht veraendert.
         if ($mode !== 1 && $mode !== 2) {
-            throw new Exception('Geblaesestufe nur in Manuell oder Zeitsteuerung direkt einstellbar.');
+            $this->SetMode($key, 1);
+            $mode = 1;
         }
         try {
             $target = $stage > 0 ? $this->FanProperty($key, 'Valve' . $stage) : 0;

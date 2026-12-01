@@ -17,3 +17,6 @@ Der Vorheizschalter im WebFront verwendet das native IP-Symcon-Profil `~Switch` 
 
 ## Variablenstruktur ab 2.11
 Betriebsart, Luefterstufe, Vorheizen und Zeitstatus werden als echte Modulvariablen direkt unter dem Heizgeblaese-Dummy gefuehrt. Nur vorhandene externe Temperatur- und Pumpenvariablen werden verlinkt.
+
+### Betriebsart und direkte Stufenwahl (2.12)
+Nur AUS, Manuell und Zeitsteuerung stehen zur Verfuegung. Ein historischer AUTO-Wert wird beim Update auf AUS gesetzt. Bei direkter Stufenwahl in AUS schaltet das Modul auf Manuell um; in Zeitsteuerung gilt eine manuelle Stufenwahl bis zum naechsten Schaltpunkt.

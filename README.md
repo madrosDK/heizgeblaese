@@ -8,7 +8,7 @@ In der editierbaren Liste Heizgeblaese je Geraet eine eindeutige Kennung, den An
 Bei einer bestehenden Installation mit Werkstatt und Garage werden die vorhandenen Einstellungen in der Konfigurationsansicht zur Uebernahme angeboten. Die Zeilen einmal speichern. Neue Installationen starten mit einer leeren Geblaeseliste.
 
 ## Bedienung
-Je Geblaese: Betriebsart AUS / Manuell / Zeitsteuerung / Auto (noch ohne Regelung), Stufe 0 bis 3. Die Oeffnung ist an die Stufe gekoppelt und im Konfigurationsformular festgelegt. Stufe 0 schliesst das Ventil. Zeitsteuerung verwendet den nativen IP-Symcon-Wochenplan (Aktionen AUS, Stufe 1-3). Im Zeitmodus gilt eine manuelle Stufenwahl bis zum naechsten Wochenplan-Schaltpunkt.
+Je Geblaese: Betriebsart AUS / Manuell / Zeitsteuerung, Stufe 0 bis 3. Die Oeffnung ist an die Stufe gekoppelt und im Konfigurationsformular festgelegt. Stufe 0 schliesst das Ventil. Zeitsteuerung verwendet den nativen IP-Symcon-Wochenplan (Aktionen AUS, Stufe 1-3). Im Zeitmodus gilt eine manuelle Stufenwahl bis zum naechsten Wochenplan-Schaltpunkt. Bei Betriebsart AUS schaltet die direkte Auswahl einer Luefterstufe automatisch auf Manuell.
 
 ## Hinweise
 * Alle Geblaese teilen sich eine Pumpe; nur bei ausgeschalteten Geblaesen wird sie ausgeschaltet. Rueckmeldungen muessen korrekt zugeordnet sein.

@@ -1,3 +1,8 @@
+## 2.12
+- Betriebsart AUTO (ohne Funktion) vollstaendig aus dem Bedienprofil entfernt; bestehender AUTO-Zustand wird auf AUS umgestellt.
+- Luefterstufe direkt bei Betriebsart AUS waehlbar: schaltet automatisch auf Manuell statt Fehlermeldung.
+- Bestehende Wochenplaene, Vorheizauftraege und Variablen bleiben erhalten.
+
 ## 2.11
 - Betriebsart, Luefterstufe, Vorheizen und Zeitstatus sind direkte Modulvariablen im jeweiligen Heizgeblaese-Dummy; keine Selbst-Links mehr.
 - Pumpendiagnose und letzte Fehlermeldung direkt im Pumpenbereich.
