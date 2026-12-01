@@ -1,4 +1,4 @@
-# HeizgeblaeseController v2.5
+# HeizgeblaeseController v2.9
 
 Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
 
@@ -17,4 +17,7 @@ Je Geblaese: Betriebsart AUS / Manuell / Zeitsteuerung / Auto (noch ohne Regelun
 * Ungetestet an realen Shelly-Aktoren. Zuerst Schaltfolge und Pumpenabschaltung unter Aufsicht testen.
 
 ### Einmaliges Vorheizen
-Je Geblaese in der Konfiguration Beginn, Ende (HH:MM) und Stufe 1-3 festlegen. Im WebFront mit **Vorheizen** fuer den naechsten Kalendertag einplanen; **Geplant (abbrechen)** loescht den Auftrag. Der Wochenplan wird nicht geaendert. Nach Ablauf wird der bestehende Betriebsmodus wiederhergestellt. Bei Endzeit vor der Startzeit reicht das Fenster bis in den uebernaechsten Tag.
+Je Geblaese in der Konfiguration Beginn, Ende (HH:MM) und Stufe 1-3 festlegen. Im WebFront mit dem Boolean-Schalter **Vorheizen: An** fuer morgen einplanen; **Aus** bricht den Auftrag ab. Der Wochenplan wird nicht geaendert. Nach Ablauf wird der bestehende Betriebsmodus wiederhergestellt. Bei Endzeit vor der Startzeit reicht das Fenster bis in den uebernaechsten Tag.
+
+### Vorheizen im WebFront (v2.9)
+Vorheizen wird als Aus/An-Schalter je Geblaese angezeigt. An plant die beiden Phasen fuer morgen, Aus storniert die Planung. Die bestehende Planung bleibt auch beim Update erhalten.

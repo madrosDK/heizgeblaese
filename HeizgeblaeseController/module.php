@@ -35,10 +35,11 @@ class HeizgeblaeseController extends IPSModule
             $this->RegisterVariableInteger($key . 'Stage', $label . ' | Geblaesestufe', 'HGC.Stage', 101 + $index * 10);
             $this->EnableAction($key . 'Stage');
             $this->RegisterVariableString($key . 'ActiveWindow', $label . ' | Zeitsteuerung Status', '', 102 + $index * 10);
-            $this->RegisterVariableInteger($key . 'Preheat', $label . ' | Vorheizen', 'HGC.Preheat', 103 + $index * 10);
+            $this->MigratePreheatVariable($key);
+            $this->RegisterVariableBoolean($key . 'Preheat', $label . ' | Vorheizen', 'HGC.PreheatSwitch', 103 + $index * 10);
             $this->EnableAction($key . 'Preheat');
             $plans = $this->GetPreheatPlans();
-            SetValueInteger($this->GetIDForIdent($key . 'Preheat'), isset($plans[$key]) ? 1 : 0);
+            SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), isset($plans[$key]));
             $this->BuildWebfront($key, $label, $index);
         }
         // Pumpen-Iststatus kommt direkt aus der zugeordneten Originalvariable.
@@ -163,6 +164,33 @@ class HeizgeblaeseController extends IPSModule
         }
     }
 
+    // Einmalige Migration des bisherigen Integer-Schalters in eine Boolean-Variable.
+    // Der eigentliche Vorheizauftrag liegt separat im Attribut PreheatPlans und bleibt erhalten.
+    private function MigratePreheatVariable($key)
+    {
+        $ident = $key . 'Preheat';
+        $old = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($old === false) { return; }
+        if (IPS_GetVariable($old)['VariableType'] === 0) { return; }
+        // Nur den eigenen WebFront-Link entfernen; keine anderen Objekte anfassen.
+        $group = @IPS_GetObjectIDByIdent('Group' . $key, $this->InstanceID);
+        if ($group !== false) {
+            $link = @IPS_GetObjectIDByIdent('L_' . $ident, $group);
+            if ($link !== false && IPS_GetObject($link)['ObjectType'] === 6) {
+                IPS_DeleteLink($link);
+            }
+        }
+        // Andere Verweise auf die alte Variable werden bewusst nicht geloescht.
+        // Bei vorhandenen externen Links muss zuerst die Migration geklaert werden.
+        foreach (IPS_GetLinkList() as $linkID) {
+            if (IPS_GetLink($linkID)['TargetID'] === $old) {
+                throw new Exception('Vorheizen: externe Verknuepfung auf alte Variable ' . $old
+                    . ' vorhanden. Bitte Link vor der Umstellung pruefen: ' . $linkID);
+            }
+        }
+        IPS_DeleteVariable($old);
+    }
+
     private function SetupProfiles()
     {
         if (!IPS_VariableProfileExists('HGC.Stage')) {
@@ -180,12 +208,11 @@ class HeizgeblaeseController extends IPSModule
         foreach ([0 => 'AUS', 1 => 'Manuell', 2 => 'Zeitsteuerung', 3 => 'Auto (vorbereitet)'] as $index => $caption) {
             IPS_SetVariableProfileAssociation('HGC.Mode', $index, $caption, '', 0);
         }
-        if (!IPS_VariableProfileExists('HGC.Preheat')) {
-            IPS_CreateVariableProfile('HGC.Preheat', 1);
+        if (!IPS_VariableProfileExists('HGC.PreheatSwitch')) {
+            IPS_CreateVariableProfile('HGC.PreheatSwitch', 0);
         }
-        IPS_SetVariableProfileValues('HGC.Preheat', 0, 1, 1);
-        IPS_SetVariableProfileAssociation('HGC.Preheat', 0, 'Vorheizen', '', 0x4CDE9B);
-        IPS_SetVariableProfileAssociation('HGC.Preheat', 1, 'Geplant (abbrechen)', '', 0xE6A23C);
+        IPS_SetVariableProfileAssociation('HGC.PreheatSwitch', 0, 'Aus', '', 0x888888);
+        IPS_SetVariableProfileAssociation('HGC.PreheatSwitch', 1, 'An', '', 0x4CDE9B);
         if (!IPS_VariableProfileExists('HGC.ValvePercent')) {
             IPS_CreateVariableProfile('HGC.ValvePercent', 1);
         }
@@ -199,7 +226,7 @@ class HeizgeblaeseController extends IPSModule
             $key = $fan['Key'];
             if ($Ident === $key . 'Mode') { $this->SetMode($key, (int) $Value); return; }
             if ($Ident === $key . 'Stage') { $this->SetStage($key, (int) $Value); return; }
-            if ($Ident === $key . 'Preheat') { $this->SetPreheat($key, (int) $Value === 1); return; }
+            if ($Ident === $key . 'Preheat') { $this->SetPreheat($key, (bool) $Value); return; }
         }
         throw new Exception('Unbekannte Aktion: ' . $Ident);
     }
@@ -318,7 +345,7 @@ class HeizgeblaeseController extends IPSModule
                 $old = $plans[$key];
                 unset($plans[$key]);
                 $this->SavePreheatPlans($plans);
-                SetValueInteger($this->GetIDForIdent($key . 'Preheat'), 0);
+                SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), false);
                 if (!empty($old['started'])) {
                     $this->RestoreAfterPreheat($key, $old);
                 }
@@ -344,7 +371,7 @@ class HeizgeblaeseController extends IPSModule
             'date' => $date, 'started' => false, 'restoreStage' => 0
         ];
         $this->SavePreheatPlans($plans);
-        SetValueInteger($this->GetIDForIdent($key . 'Preheat'), 1);
+        SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), true);
     }
 
     private function RestoreAfterPreheat($key, $plan)
@@ -375,7 +402,7 @@ class HeizgeblaeseController extends IPSModule
             if ($now >= (int) $plan['end']) {
                 unset($plans[$key]);
                 $changed = true;
-                SetValueInteger($this->GetIDForIdent($key . 'Preheat'), 0);
+                SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), false);
                 try {
                     if (!empty($plan['started'])) { $this->RestoreAfterPreheat($key, $plan); }
                 } catch (Throwable $e) { $this->Error('Vorheizen ' . $key . ': ' . $e->getMessage()); }

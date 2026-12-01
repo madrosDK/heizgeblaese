@@ -1,3 +1,8 @@
+## 2.9
+- Vorheizen je Geblaese jetzt als echter Boolean-Schalter Aus/An im WebFront.
+- Einmalige Migration des alten Integer-Buttons ohne Loeschen der gespeicherten Vorheizplanung.
+- Zeitfenster und zwei Vorheizstufen weiterhin nur in der Konfiguration.
+
 ## 2.8
 - Einmaliges Vorheizen mit zwei direkt aufeinanderfolgenden Phasen je Geblaese.
 - Beginn, Umschaltzeit, Ende und beide Stufen nur in der Konfiguration.
