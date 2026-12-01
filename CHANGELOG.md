@@ -1,3 +1,10 @@
+## 2.11
+- Betriebsart, Luefterstufe, Vorheizen und Zeitstatus sind direkte Modulvariablen im jeweiligen Heizgeblaese-Dummy; keine Selbst-Links mehr.
+- Pumpendiagnose und letzte Fehlermeldung direkt im Pumpenbereich.
+- Bereits bestehende Variablen werden mit unveraenderter ID an die neue Position verschoben, damit Archivhistorie, Aktionen und Werte erhalten bleiben.
+- Nur externe Sensor-/Pumpenvariablen werden weiterhin verlinkt.
+- Alte Selbst-Links werden gezielt entfernt; Wochenplaene und externe Originale bleiben unveraendert.
+
 ## 2.10
 - Vorheizen nutzt das native IP-Symcon-Boolean-Profil `~Switch` mit Standardfarben statt des eigenen Profils.
 - Bereits bestehende Vorheizvariablen werden beim Update auf `~Switch` umgestellt.

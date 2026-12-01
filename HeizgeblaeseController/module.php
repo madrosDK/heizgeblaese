@@ -28,25 +28,30 @@ class HeizgeblaeseController extends IPSModule
         foreach ($this->GetFans() as $index => $fan) {
             $key = $fan['Key'];
             $label = $fan['Name'];
-            $existed = @IPS_GetObjectIDByIdent($key . 'Mode', $this->InstanceID) !== false;
-            $this->RegisterVariableInteger($key . 'Mode', $label . ' | Betriebsmodus', 'HGC.Mode', 100 + $index * 10);
-            $this->EnableAction($key . 'Mode');
-            if (!$existed) { SetValueInteger($this->GetIDForIdent($key . 'Mode'), 0); }
-            $this->RegisterVariableInteger($key . 'Stage', $label . ' | Geblaesestufe', 'HGC.Stage', 101 + $index * 10);
-            $this->EnableAction($key . 'Stage');
-            $this->RegisterVariableString($key . 'ActiveWindow', $label . ' | Zeitsteuerung Status', '', 102 + $index * 10);
+            // Eigene Steuervariablen gehoeren direkt in den jeweiligen
+            // Geraetebereich. Bestehende IDs samt Archiv und Aktion erhalten.
+            $group = $this->EnsureDummy('Group' . $key, $label, $this->InstanceID,
+                10 + $index * 10);
+            $modeExists = $this->FindManagedVariable($key . 'Mode', $group) !== false;
+            $this->EnsureFanControl($group, $key . 'Mode', 'Betriebsart', 1,
+                'HGC.Mode', 10, true);
+            if (!$modeExists) { SetValueInteger($this->ManagedVariableID($key . 'Mode'), 0); }
+            $this->EnsureFanControl($group, $key . 'Stage', 'Luefterstufe', 1,
+                'HGC.Stage', 20, true);
+            $this->EnsureFanControl($group, $key . 'ActiveWindow', 'Aktives Zeitfenster', 3,
+                '', 40, false);
             $this->MigratePreheatVariable($key);
-            $this->RegisterVariableBoolean($key . 'Preheat', $label . ' | Vorheizen', '~Switch', 103 + $index * 10);
-            // Auch bestehende v2.9-Variablen auf das native Standardprofil umstellen.
-            IPS_SetVariableCustomProfile($this->GetIDForIdent($key . 'Preheat'), '~Switch');
-            $this->EnableAction($key . 'Preheat');
+            $this->EnsureFanControl($group, $key . 'Preheat', 'Vorheizen', 0,
+                '~Switch', 30, true);
+            IPS_SetVariableCustomProfile($this->ManagedVariableID($key . 'Preheat'), '~Switch');
             $plans = $this->GetPreheatPlans();
-            SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), isset($plans[$key]));
+            SetValueBoolean($this->ManagedVariableID($key . 'Preheat'), isset($plans[$key]));
             $this->BuildWebfront($key, $label, $index);
         }
-        // Pumpen-Iststatus kommt direkt aus der zugeordneten Originalvariable.
-        $this->RegisterVariableString('LastError', 'Letzte Fehlermeldung', '', 80);
-        $this->RegisterVariableString('PumpDiagnostic', 'Pumpe | Diagnose', '', 75);
+        // Auch die modulinternen Diagnosewerte liegen direkt in ihrem Bereich.
+        $pumpGroup = $this->EnsureDummy('GroupPump', 'Gemeinsame Pumpe', $this->InstanceID, 30);
+        $this->EnsurePumpControl($pumpGroup, 'PumpDiagnostic', 'Pumpendiagnose', 20);
+        $this->EnsurePumpControl($pumpGroup, 'LastError', 'Letzter Fehler', 30);
         $this->BuildPumpWebfront();
         $this->CleanupRemovedFans();
         $this->CleanupLegacyObjects();
@@ -151,8 +156,11 @@ class HeizgeblaeseController extends IPSModule
                     $this->DeleteLegacyChild($schedule, 'Weekplan');
                     $this->DeleteLegacyChild($group, 'Group' . $key . 'Schedule');
                 }
-                foreach (['Mode','Stage','ActiveWindow','ValvePosition','TemperatureFloat','ReturnTemperature','RoomTemperature'] as $suffix) {
+                foreach (['Mode','Stage','ActiveWindow','Preheat','ValvePosition','TemperatureFloat','ReturnTemperature','RoomTemperature'] as $suffix) {
                     $this->DeleteLegacyChild($group, 'L_' . $key . $suffix);
+                }
+                foreach (['Mode','Stage','ActiveWindow','Preheat'] as $suffix) {
+                    $this->DeleteLegacyChild($group, $key . $suffix);
                 }
                 $this->DeleteLegacyChild($this->InstanceID, 'Group' . $key);
             }
@@ -309,7 +317,7 @@ class HeizgeblaeseController extends IPSModule
 
     private function GetMode($key)
     {
-        return GetValueInteger($this->GetIDForIdent($key . 'Mode'));
+        return GetValueInteger($this->ManagedVariableID($key . 'Mode'));
     }
 
     private function GetPreheatPlans()
@@ -342,7 +350,7 @@ class HeizgeblaeseController extends IPSModule
                 $old = $plans[$key];
                 unset($plans[$key]);
                 $this->SavePreheatPlans($plans);
-                SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), false);
+                SetValueBoolean($this->ManagedVariableID($key . 'Preheat'), false);
                 if (!empty($old['started'])) {
                     $this->RestoreAfterPreheat($key, $old);
                 }
@@ -368,7 +376,7 @@ class HeizgeblaeseController extends IPSModule
             'date' => $date, 'started' => false, 'restoreStage' => 0
         ];
         $this->SavePreheatPlans($plans);
-        SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), true);
+        SetValueBoolean($this->ManagedVariableID($key . 'Preheat'), true);
     }
 
     private function RestoreAfterPreheat($key, $plan)
@@ -399,7 +407,7 @@ class HeizgeblaeseController extends IPSModule
             if ($now >= (int) $plan['end']) {
                 unset($plans[$key]);
                 $changed = true;
-                SetValueBoolean($this->GetIDForIdent($key . 'Preheat'), false);
+                SetValueBoolean($this->ManagedVariableID($key . 'Preheat'), false);
                 try {
                     if (!empty($plan['started'])) { $this->RestoreAfterPreheat($key, $plan); }
                 } catch (Throwable $e) { $this->Error('Vorheizen ' . $key . ': ' . $e->getMessage()); }
@@ -445,7 +453,7 @@ class HeizgeblaeseController extends IPSModule
         if ($mode < 0 || $mode > 3) {
             throw new Exception('Betriebsmodus ausserhalb 0..3.');
         }
-        $id = $this->GetIDForIdent($key . 'Mode');
+        $id = $this->ManagedVariableID($key . 'Mode');
         if (GetValueInteger($id) === $mode) {
             return;
         }
@@ -458,7 +466,7 @@ class HeizgeblaeseController extends IPSModule
             if ($mode === 2 && !$this->PreheatIsActive($key)) {
                 $this->EvaluateSchedules();
             } else {
-                SetValueString($this->GetIDForIdent($key . 'ActiveWindow'), '');
+                SetValueString($this->ManagedVariableID($key . 'ActiveWindow'), '');
             }
             $this->UpdateScheduleVisibility($key);
             $this->RefreshStatus();
@@ -535,7 +543,7 @@ class HeizgeblaeseController extends IPSModule
         }
         // Auch bei bereits ausgeschalteten Geblaesen Pumpenstatus zyklisch pruefen.
         $this->ReconcilePump();
-        SetValueInteger($this->GetIDForIdent($key . 'Stage'), $this->CurrentStage($key));
+        SetValueInteger($this->ManagedVariableID($key . 'Stage'), $this->CurrentStage($key));
         $this->RefreshStatus();
     }
 
@@ -661,7 +669,7 @@ class HeizgeblaeseController extends IPSModule
                 if ($needChange) {
                     $this->ApplyOutput($key, $stage, $valve);
                 }
-                        SetValueString($this->GetIDForIdent($key . 'ActiveWindow'), $text);
+                        SetValueString($this->ManagedVariableID($key . 'ActiveWindow'), $text);
                 $this->ClearError();
             } catch (Throwable $e) {
                 try {
@@ -676,13 +684,13 @@ class HeizgeblaeseController extends IPSModule
 
     private function ClearError()
     {
-        SetValueString($this->GetIDForIdent('LastError'), '');
+        SetValueString($this->ManagedVariableID('LastError'), '');
     }
 
     private function Error($message)
     {
         $this->SendDebug('Fehler', $message, 0);
-        SetValueString($this->GetIDForIdent('LastError'), $message);
+        SetValueString($this->ManagedVariableID('LastError'), $message);
     }
 
     private function RefreshStatus()
@@ -691,7 +699,7 @@ class HeizgeblaeseController extends IPSModule
             $key = $fan['Key'];
             try {
                 $stage = $this->CurrentStage($key);
-                SetValueInteger($this->GetIDForIdent($key . 'Stage'), $stage);
+                SetValueInteger($this->ManagedVariableID($key . 'Stage'), $stage);
             } catch (Throwable $e) {
             }
         }
@@ -700,6 +708,68 @@ class HeizgeblaeseController extends IPSModule
 
     // Modulvariablen bleiben direkt unter dem Controller, damit EnableAction/RequestAction
     // wie zuvor funktionieren. Sichtbare Links werden in Dummy-Modulen gruppiert.
+    // Bestehende Modulvariablen nur verschieben, niemals duplizieren.
+    // Vorhandene Variablen-IDs, Archive und native Modul-Aktionen bleiben erhalten.
+    private function FindManagedVariable($ident, $group)
+    {
+        $id = @IPS_GetObjectIDByIdent($ident, $group);
+        if ($id !== false && IPS_GetObject($id)['ObjectType'] === 2) { return $id; }
+        $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($id !== false && IPS_GetObject($id)['ObjectType'] === 2) { return $id; }
+        return false;
+    }
+
+    private function ManagedVariableID($ident)
+    {
+        $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($id !== false && IPS_GetObject($id)['ObjectType'] === 2) { return $id; }
+        foreach ($this->GetFans() as $fan) {
+            $group = @IPS_GetObjectIDByIdent('Group' . $fan['Key'], $this->InstanceID);
+            if ($group === false) { continue; }
+            $id = @IPS_GetObjectIDByIdent($ident, $group);
+            if ($id !== false && IPS_GetObject($id)['ObjectType'] === 2) { return $id; }
+        }
+        $pump = @IPS_GetObjectIDByIdent('GroupPump', $this->InstanceID);
+        if ($pump !== false) {
+            $id = @IPS_GetObjectIDByIdent($ident, $pump);
+            if ($id !== false && IPS_GetObject($id)['ObjectType'] === 2) { return $id; }
+        }
+        throw new Exception('Modulvariable fehlt: ' . $ident);
+    }
+
+    private function EnsureFanControl($group, $ident, $name, $type, $profile, $position, $action)
+    {
+        $id = $this->FindManagedVariable($ident, $group);
+        if ($id === false) {
+            if ($type === 0) { $this->RegisterVariableBoolean($ident, $name, $profile, $position); }
+            elseif ($type === 1) { $this->RegisterVariableInteger($ident, $name, $profile, $position); }
+            elseif ($type === 3) { $this->RegisterVariableString($ident, $name, $profile, $position); }
+            else { throw new Exception('Unbekannter Variablentyp: ' . $type); }
+            if ($action) { $this->EnableAction($ident); }
+            $id = $this->GetIDForIdent($ident);
+        }
+        if (IPS_GetVariable($id)['VariableType'] !== $type) {
+            throw new Exception('Unerwarteter Typ bei ' . $ident . ', ID ' . $id);
+        }
+        IPS_SetParent($id, $group);
+        IPS_SetName($id, $name);
+        IPS_SetPosition($id, $position);
+        IPS_SetHidden($id, false);
+    }
+
+    private function EnsurePumpControl($group, $ident, $name, $position)
+    {
+        $id = $this->FindManagedVariable($ident, $group);
+        if ($id === false) {
+            $this->RegisterVariableString($ident, $name, '', $position);
+            $id = $this->GetIDForIdent($ident);
+        }
+        IPS_SetParent($id, $group);
+        IPS_SetName($id, $name);
+        IPS_SetPosition($id, $position);
+        IPS_SetHidden($id, false);
+    }
+
     private function EnsureDummy($ident, $name, $parentID, $position)
     {
         $id = @IPS_GetObjectIDByIdent($ident, $parentID);
@@ -725,13 +795,6 @@ class HeizgeblaeseController extends IPSModule
         IPS_SetName($id, $name);
         IPS_SetPosition($id, $position);
         IPS_SetLinkTargetID($id, $target);
-    }
-
-    private function LinkVariable($parent, $ident, $display, $position)
-    {
-        $variable = $this->GetIDForIdent($ident);
-        IPS_SetHidden($variable, true);
-        $this->EnsureLink($parent, 'L_' . $ident, $display, $variable, $position);
     }
 
     // Nur vorhandene, passende Originalvariablen werden verlinkt.
@@ -771,16 +834,10 @@ class HeizgeblaeseController extends IPSModule
     {
         $dummy = $this->EnsureDummy('Group' . $key, $label, $this->InstanceID,
             10 + $index * 10);
-        $items = [
-            'Mode' => 'Betriebsart', 'Stage' => 'Luefterstufe', 'Preheat' => 'Vorheizen',
-            'ActiveWindow' => 'Aktives Zeitfenster'
-        ];
-        $pos = 10;
-        foreach ($items as $suffix => $labelItem) {
-            $this->LinkVariable($dummy, $key . $suffix, $labelItem, $pos);
-            $link = @IPS_GetObjectIDByIdent('L_' . $key . $suffix, $dummy);
-            if ($link !== false) { IPS_SetHidden($link, false); }
-            $pos += 10;
+        // Bestehende alte Links zu den eigenen Variablen entfernen.
+        // Die Originalvariablen stehen jetzt direkt in diesem Dummy-Modul.
+        foreach (['Mode', 'Stage', 'Preheat', 'ActiveWindow'] as $suffix) {
+            $this->DeleteLegacyChild($dummy, 'L_' . $key . $suffix);
         }
         // Die Ventil-Istposition wird nicht mehr im WebFront angezeigt.
         // Vorhandenen Link aus frueheren Versionen entfernen, niemals
@@ -821,9 +878,10 @@ class HeizgeblaeseController extends IPSModule
         if ($dummy !== false) {
             IPS_SetHidden($dummy, $this->GetMode($key) !== 2);
         }
-        $link = @IPS_GetObjectIDByIdent('L_' . $key . 'ActiveWindow', $this->GetIDForIdent('Group' . $key));
-        if ($link !== false) {
-            IPS_SetHidden($link, $this->GetMode($key) !== 2);
+        $window = @IPS_GetObjectIDByIdent($key . 'ActiveWindow',
+            $this->GetIDForIdent('Group' . $key));
+        if ($window !== false) {
+            IPS_SetHidden($window, $this->GetMode($key) !== 2);
         }
     }
 
@@ -910,8 +968,8 @@ class HeizgeblaeseController extends IPSModule
     {
         $dummy = $this->EnsureDummy('GroupPump', 'Gemeinsame Pumpe', $this->InstanceID, 30);
         $this->LinkOriginal($dummy, 'PumpRunning', 'Pumpenstatus', 'PumpSwitch', 10, [0]);
-        $this->LinkVariable($dummy, 'PumpDiagnostic', 'Pumpendiagnose', 20);
-        $this->LinkVariable($dummy, 'LastError', 'Letzter Fehler', 30);
+        $this->DeleteLegacyChild($dummy, 'L_PumpDiagnostic');
+        $this->DeleteLegacyChild($dummy, 'L_LastError');
     }
 
     // Wesentlicher Fix gegen Dauerlauf: auch wenn beide Luefter schon AUS sind,
@@ -926,7 +984,7 @@ class HeizgeblaeseController extends IPSModule
                     $demand = true;
                 }
             } catch (Throwable $e) {
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'),
+                SetValueString($this->ManagedVariableID('PumpDiagnostic'),
                     'Pumpe bleibt eingeschaltet: Rueckmeldung unklar (' . $key . ': ' . $e->getMessage() . ')');
                 return;
             }
@@ -935,16 +993,16 @@ class HeizgeblaeseController extends IPSModule
             $pump = $this->ReadBool('PumpSwitch');
             if (!$demand && $pump) {
                 $this->Write('PumpSwitch', false);
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'AUS angefordert: alle Geblaese AUS');
+                SetValueString($this->ManagedVariableID('PumpDiagnostic'), 'AUS angefordert: alle Geblaese AUS');
             } elseif ($demand && !$pump && $this->ReadPropertyBoolean('PumpWatchdog')) {
                 $this->Write('PumpSwitch', true);
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'EIN angefordert: Geblaese aktiv');
+                SetValueString($this->ManagedVariableID('PumpDiagnostic'), 'EIN angefordert: Geblaese aktiv');
             } else {
-                SetValueString($this->GetIDForIdent('PumpDiagnostic'), $demand ? 'Pumpe erforderlich' : 'Pumpe AUS / kein Bedarf');
+                SetValueString($this->ManagedVariableID('PumpDiagnostic'), $demand ? 'Pumpe erforderlich' : 'Pumpe AUS / kein Bedarf');
             }
         } catch (Throwable $e) {
             $this->Error('Pumpensteuerung: ' . $e->getMessage());
-            SetValueString($this->GetIDForIdent('PumpDiagnostic'), 'FEHLER: ' . $e->getMessage());
+            SetValueString($this->ManagedVariableID('PumpDiagnostic'), 'FEHLER: ' . $e->getMessage());
         }
     }
 
