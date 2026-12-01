@@ -16,6 +16,8 @@ class HeizgeblaeseController extends IPSModule
         $this->RegisterPropertyInteger('RefreshSeconds', 10);
         $this->RegisterPropertyBoolean('PumpWatchdog', true);
         $this->RegisterPropertyString('Fans', '[]');
+        // Persistente, einmalige Vorheizauftraege je Geblaese.
+        $this->RegisterAttributeString('PreheatPlans', '{}');
         $this->RegisterTimer('Refresh', 0, 'HGC_Refresh($_IPS[\'TARGET\']);');
     }
 
@@ -33,6 +35,10 @@ class HeizgeblaeseController extends IPSModule
             $this->RegisterVariableInteger($key . 'Stage', $label . ' | Geblaesestufe', 'HGC.Stage', 101 + $index * 10);
             $this->EnableAction($key . 'Stage');
             $this->RegisterVariableString($key . 'ActiveWindow', $label . ' | Zeitsteuerung Status', '', 102 + $index * 10);
+            $this->RegisterVariableInteger($key . 'Preheat', $label . ' | Vorheizen', 'HGC.Preheat', 103 + $index * 10);
+            $this->EnableAction($key . 'Preheat');
+            $plans = $this->GetPreheatPlans();
+            SetValueInteger($this->GetIDForIdent($key . 'Preheat'), isset($plans[$key]) ? 1 : 0);
             $this->BuildWebfront($key, $label, $index);
         }
         // Pumpen-Iststatus kommt direkt aus der zugeordneten Originalvariable.
@@ -63,10 +69,16 @@ class HeizgeblaeseController extends IPSModule
                 if (isset($fans[$key])) { continue; }
                 $fan['Key'] = $key;
                 $fan['Name'] = trim((string) ($fan['Name'] ?? $key)) ?: $key;
-                foreach (['Out1', 'Out2', 'Valve', 'Temp', 'ReturnTemp', 'RoomTemp', 'Valve1', 'Valve2', 'Valve3'] as $field) {
+                foreach (['Out1', 'Out2', 'Valve', 'Temp', 'ReturnTemp', 'RoomTemp', 'Valve1', 'Valve2', 'Valve3', 'PreheatStage', 'Preheat2Stage'] as $field) {
                     $fan[$field] = (int) ($fan[$field] ?? 0);
                 }
                 foreach ([1, 2, 3] as $stage) { $fan['Valve' . $stage] = max(0, min(100, $fan['Valve' . $stage])); }
+                $fan['PreheatFrom'] = (string) ($fan['PreheatFrom'] ?? '06:00');
+                $fan['PreheatTo'] = (string) ($fan['PreheatTo'] ?? '08:00');
+                $fan['PreheatStage'] = max(1, min(3, (int) ($fan['PreheatStage'] ?: 1)));
+                // Zweite Phase beginnt nahtlos am Ende der ersten Phase.
+                $fan['Preheat2To'] = (string) ($fan['Preheat2To'] ?? '18:00');
+                $fan['Preheat2Stage'] = max(1, min(3, (int) ($fan['Preheat2Stage'] ?: 1)));
                 $fans[$key] = $fan;
             }
         }
@@ -141,11 +153,13 @@ class HeizgeblaeseController extends IPSModule
                 }
                 $this->DeleteLegacyChild($this->InstanceID, 'Group' . $key);
             }
-            foreach (['Mode','Stage','ActiveWindow'] as $suffix) {
+            foreach (['Mode','Stage','ActiveWindow','Preheat'] as $suffix) {
                 $this->DeleteLegacyChild($this->InstanceID, $key . $suffix);
             }
             $this->SetBuffer($key . 'DemandStage', '0');
             $this->SetBuffer($key . 'ScheduleOverride', '');
+            $plans = $this->GetPreheatPlans();
+            if (isset($plans[$key])) { unset($plans[$key]); $this->SavePreheatPlans($plans); }
         }
     }
 
@@ -166,6 +180,12 @@ class HeizgeblaeseController extends IPSModule
         foreach ([0 => 'AUS', 1 => 'Manuell', 2 => 'Zeitsteuerung', 3 => 'Auto (vorbereitet)'] as $index => $caption) {
             IPS_SetVariableProfileAssociation('HGC.Mode', $index, $caption, '', 0);
         }
+        if (!IPS_VariableProfileExists('HGC.Preheat')) {
+            IPS_CreateVariableProfile('HGC.Preheat', 1);
+        }
+        IPS_SetVariableProfileValues('HGC.Preheat', 0, 1, 1);
+        IPS_SetVariableProfileAssociation('HGC.Preheat', 0, 'Vorheizen', '', 0x4CDE9B);
+        IPS_SetVariableProfileAssociation('HGC.Preheat', 1, 'Geplant (abbrechen)', '', 0xE6A23C);
         if (!IPS_VariableProfileExists('HGC.ValvePercent')) {
             IPS_CreateVariableProfile('HGC.ValvePercent', 1);
         }
@@ -179,6 +199,7 @@ class HeizgeblaeseController extends IPSModule
             $key = $fan['Key'];
             if ($Ident === $key . 'Mode') { $this->SetMode($key, (int) $Value); return; }
             if ($Ident === $key . 'Stage') { $this->SetStage($key, (int) $Value); return; }
+            if ($Ident === $key . 'Preheat') { $this->SetPreheat($key, (int) $Value === 1); return; }
         }
         throw new Exception('Unbekannte Aktion: ' . $Ident);
     }
@@ -267,6 +288,133 @@ class HeizgeblaeseController extends IPSModule
         return GetValueInteger($this->GetIDForIdent($key . 'Mode'));
     }
 
+    private function GetPreheatPlans()
+    {
+        $plans = json_decode($this->ReadAttributeString('PreheatPlans'), true);
+        return is_array($plans) ? $plans : [];
+    }
+
+    private function SavePreheatPlans($plans)
+    {
+        $this->WriteAttributeString('PreheatPlans', json_encode($plans));
+    }
+
+    private function ParsePreheatTime($value)
+    {
+        if (!preg_match('/^([01][0-9]|2[0-3]):([0-5][0-9])$/', $value, $match)) {
+            throw new Exception('Vorheizzeit muss HH:MM sein (00:00 bis 23:59).');
+        }
+        return (int) $match[1] * 3600 + (int) $match[2] * 60;
+    }
+
+    // Einmalig fuer morgen planen, ohne den regulaeren Wochenplan zu veraendern.
+    public function SetPreheat($key, $enabled)
+    {
+        $fan = $this->Fan($key);
+        $plans = $this->GetPreheatPlans();
+        if (!$enabled) {
+            if (isset($plans[$key])) {
+                // Bei Abbruch einer bereits laufenden Vorheizung zum aktuellen Modus zurueck.
+                $old = $plans[$key];
+                unset($plans[$key]);
+                $this->SavePreheatPlans($plans);
+                SetValueInteger($this->GetIDForIdent($key . 'Preheat'), 0);
+                if (!empty($old['started'])) {
+                    $this->RestoreAfterPreheat($key, $old);
+                }
+            }
+            return;
+        }
+        $from = $this->ParsePreheatTime($fan['PreheatFrom']);
+        $switch = $this->ParsePreheatTime($fan['PreheatTo']);
+        $to = $this->ParsePreheatTime($fan['Preheat2To']);
+        // Zwei aufeinanderfolgende Phasen am selben Kalendertag.
+        // Keine stillschweigende Uebernacht-Verlaengerung.
+        if (!($from < $switch && $switch < $to)) {
+            throw new Exception('Vorheizen: Beginn Phase 1 < Wechsel zu Phase 2 < Ende Phase 2 erforderlich.');
+        }
+        $date = date('Y-m-d', strtotime('tomorrow'));
+        $midnight = strtotime($date . ' 00:00:00');
+        $plans[$key] = [
+            'start' => $midnight + $from,
+            'switch' => $midnight + $switch,
+            'end' => $midnight + $to,
+            'stage' => (int) $fan['PreheatStage'],
+            'stage2' => (int) $fan['Preheat2Stage'],
+            'date' => $date, 'started' => false, 'restoreStage' => 0
+        ];
+        $this->SavePreheatPlans($plans);
+        SetValueInteger($this->GetIDForIdent($key . 'Preheat'), 1);
+    }
+
+    private function RestoreAfterPreheat($key, $plan)
+    {
+        $mode = $this->GetMode($key);
+        if ($mode === 1) {
+            $stage = max(0, min(3, (int) ($plan['restoreStage'] ?? 0)));
+            $this->ApplyOutput($key, $stage, $stage > 0 ? $this->FanProperty($key, 'Valve' . $stage) : 0);
+        } elseif ($mode === 2) {
+            // Bestehende Zeitsteuerung sofort wieder uebernehmen.
+            $this->EvaluateSchedules();
+        } else {
+            $this->ApplyOutput($key, 0, 0);
+        }
+    }
+
+    // Diese Routine wird auch bei Modus AUS, Manuell und AUTO aufgerufen.
+    // Nur im vorher geplanten einmaligen Zeitfenster uebersteuert sie den Modus.
+    private function EvaluatePreheat()
+    {
+        $plans = $this->GetPreheatPlans();
+        $now = time();
+        $changed = false;
+        foreach ($this->GetFans() as $fan) {
+            $key = $fan['Key'];
+            if (!isset($plans[$key])) { continue; }
+            $plan = $plans[$key];
+            if ($now >= (int) $plan['end']) {
+                unset($plans[$key]);
+                $changed = true;
+                SetValueInteger($this->GetIDForIdent($key . 'Preheat'), 0);
+                try {
+                    if (!empty($plan['started'])) { $this->RestoreAfterPreheat($key, $plan); }
+                } catch (Throwable $e) { $this->Error('Vorheizen ' . $key . ': ' . $e->getMessage()); }
+                continue;
+            }
+            if ($now < (int) $plan['start']) { continue; }
+            try {
+                if (empty($plan['started'])) {
+                    $plan['restoreStage'] = $this->GetMode($key) === 1 ? $this->CurrentStage($key) : 0;
+                    $plan['started'] = true;
+                    $plans[$key] = $plan;
+                    $changed = true;
+                    // Vor Schaltbefehlen sichern, damit ein Neustart nicht neu plant.
+                    $this->SavePreheatPlans($plans);
+                }
+                // Alte bereits geplante v2.7-Auftraege ohne zweite Phase
+                // bleiben bis zu ihrem Ende unveraendert gueltig.
+                $stage = isset($plan['switch'], $plan['stage2']) && $now >= (int) $plan['switch']
+                    ? max(1, min(3, (int) $plan['stage2']))
+                    : max(1, min(3, (int) $plan['stage']));
+                $valve = $this->FanProperty($key, 'Valve' . $stage);
+                if ($this->CurrentStage($key) !== $stage || $this->ReadValve($key) !== $valve) {
+                    $this->ApplyOutput($key, $stage, $valve);
+                }
+            } catch (Throwable $e) {
+                $this->Error('Vorheizen ' . $key . ': ' . $e->getMessage());
+            }
+        }
+        if ($changed) { $this->SavePreheatPlans($plans); }
+    }
+
+    private function PreheatIsActive($key)
+    {
+        $plans = $this->GetPreheatPlans();
+        if (!isset($plans[$key])) { return false; }
+        $now = time();
+        return $now >= (int) $plans[$key]['start'] && $now < (int) $plans[$key]['end'];
+    }
+
     public function SetMode($key, $mode)
     {
         $this->CheckKey($key);
@@ -280,10 +428,10 @@ class HeizgeblaeseController extends IPSModule
         try {
             // Umschalten aus Manuell/Zeit: aus Sicherheitsgruenden erst abschalten.
             // Auto besitzt noch keine Raumtemperatursteuerung und bleibt AUS.
-            $this->ApplyOutput($key, 0, 0);
+            if (!$this->PreheatIsActive($key)) { $this->ApplyOutput($key, 0, 0); }
             SetValueInteger($id, $mode);
             $this->SetBuffer($key . 'ScheduleOverride', '');
-            if ($mode === 2) {
+            if ($mode === 2 && !$this->PreheatIsActive($key)) {
                 $this->EvaluateSchedules();
             } else {
                 SetValueString($this->GetIDForIdent($key . 'ActiveWindow'), '');
@@ -462,7 +610,7 @@ class HeizgeblaeseController extends IPSModule
     {
         foreach ($this->GetFans() as $fan) {
             $key = $fan['Key'];
-            if ($this->GetMode($key) !== 2) {
+            if ($this->GetMode($key) !== 2 || $this->PreheatIsActive($key)) {
                 continue;
             }
             try {
@@ -600,7 +748,7 @@ class HeizgeblaeseController extends IPSModule
         $dummy = $this->EnsureDummy('Group' . $key, $label, $this->InstanceID,
             10 + $index * 10);
         $items = [
-            'Mode' => 'Betriebsart', 'Stage' => 'Luefterstufe',
+            'Mode' => 'Betriebsart', 'Stage' => 'Luefterstufe', 'Preheat' => 'Vorheizen',
             'ActiveWindow' => 'Aktives Zeitfenster'
         ];
         $pos = 10;
@@ -778,6 +926,7 @@ class HeizgeblaeseController extends IPSModule
 
     public function Refresh()
     {
+        $this->EvaluatePreheat();
         $this->EvaluateSchedules();
         $this->RefreshStatus();
     }

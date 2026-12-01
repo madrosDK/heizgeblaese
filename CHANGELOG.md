@@ -1,3 +1,16 @@
+## 2.8
+- Einmaliges Vorheizen mit zwei direkt aufeinanderfolgenden Phasen je Geblaese.
+- Beginn, Umschaltzeit, Ende und beide Stufen nur in der Konfiguration.
+- Phase 2 uebernimmt ohne Unterbrechung; zum Ende Rueckkehr zum regulaeren Modus.
+- Alte bereits geplante Vorheizauftraege aus v2.7 laufen unveraendert zu Ende.
+- Bereits konfigurierte Phase 1 bleibt beim Update erhalten.
+
+## 2.7
+- Pro Heizgeblaese einmaliger WebFront-Button Vorheizen fuer den naechsten Tag.
+- Beginn, Ende und Heizstufe ausschliesslich im Konfigurationsformular.
+- Unabhaengige, persistente Einmalplanung ohne Veraenderung des Wochenplans; nach Ablauf Rueckkehr zum regulaeren Betrieb.
+- Geplante Vorheizung kann pro Heizgeblaese abgebrochen werden.
+
 # Changelog
 
 ## 2.5

@@ -15,3 +15,6 @@ Je Geblaese: Betriebsart AUS / Manuell / Zeitsteuerung / Auto (noch ohne Regelun
 * Messwertanzeigen verlinken Originalvariablen und deren ggf. vorhandene Archivhistorie. Die Ventil-Istposition wird im WebFront nicht angezeigt. Die originale Ventilvariable bleibt zur Steuerung erhalten.
 * Vor dem Update die IP-Symcon-Konfiguration sichern. Alte Zeitfenster- und Ventil-Sollwert-Objekte werden bereinigt, die bestehenden Wochenplaene jedoch nicht automatisch geloescht.
 * Ungetestet an realen Shelly-Aktoren. Zuerst Schaltfolge und Pumpenabschaltung unter Aufsicht testen.
+
+### Einmaliges Vorheizen
+Je Geblaese in der Konfiguration Beginn, Ende (HH:MM) und Stufe 1-3 festlegen. Im WebFront mit **Vorheizen** fuer den naechsten Kalendertag einplanen; **Geplant (abbrechen)** loescht den Auftrag. Der Wochenplan wird nicht geaendert. Nach Ablauf wird der bestehende Betriebsmodus wiederhergestellt. Bei Endzeit vor der Startzeit reicht das Fenster bis in den uebernaechsten Tag.
