@@ -218,8 +218,16 @@ class HeizgeblaeseController extends IPSModule
             IPS_CreateVariableProfile('HGC.Mode', 1);
         }
         IPS_SetVariableProfileValues('HGC.Mode', 0, 2, 1);
-        // Bestehende Profile werden bei Updates wiederverwendet: alte AUTO-Aktion entfernen.
-        IPS_SetVariableProfileAssociation('HGC.Mode', 3, '', '', -1);
+        // AUTO-Assoziation nur dann entfernen, wenn sie im bestehenden Profil
+        // tatsaechlich vorhanden ist. IP-Symcon meldet sonst eine Warnung und
+        // bricht ApplyChanges bei Fehlerbehandlung ab.
+        $modeProfile = IPS_GetVariableProfile('HGC.Mode');
+        foreach ($modeProfile['Associations'] as $association) {
+            if ((int) $association['Value'] === 3) {
+                IPS_SetVariableProfileAssociation('HGC.Mode', 3, '', '', -1);
+                break;
+            }
+        }
         foreach ([0 => 'AUS', 1 => 'Manuell', 2 => 'Zeitsteuerung'] as $index => $caption) {
             IPS_SetVariableProfileAssociation('HGC.Mode', $index, $caption, '', 0);
         }

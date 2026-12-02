@@ -1,3 +1,7 @@
+## 2.14
+- Fehler beim Uebernehmen der Konfiguration behoben: Die alte AUTO-Assoziation (Wert 3) wird nur geloescht, wenn sie in HGC.Mode tatsaechlich existiert.
+- Keine Aenderungen an Wochenplaenen, Vorheizauftraegen, Geraetezuordnungen oder der Ventilsteuerung.
+
 ## 2.13
 - Ventiloeffnung je Geblaese als Link zur originalen Ventilpositionsvariable im WebFront anzeigen.
 - Link fuer Bedienung deaktiviert; Originalvariable und Ventilsteuerung bleiben unveraendert.
