@@ -23,3 +23,7 @@ Nur AUS, Manuell und Zeitsteuerung stehen zur Verfuegung. Ein historischer AUTO-
 
 ### Ventiloeffnung im WebFront
 Je Heizgeblaese wird die originale Ventilpositionsvariable als deaktivierter Link „Ventiloeffnung“ angezeigt. Der Link dient nur zur Anzeige und ist im WebFront nicht bedienbar. Die Steuerung erfolgt ausschliesslich ueber das Modul.
+
+
+## Frostschutz
+Pro Geblaese: `FrostOn` (EIN unter, °C) und `FrostOff` (AUS ab, °C), wobei `FrostOff` strikt groesser als `FrostOn` sein muss. Der Schalter im WebFront schaltet die Ueberwachung scharf. Beim Einschalten startet ein Schutzlauf sofort. Der Start nach Schutzlauf-Ende erfolgt automatisch, wenn einer der vorhandenen Sensoren unter die Einschaltgrenze sinkt. Der Schutzlauf endet erst, wenn alle zugeordneten Sensoren mindestens die Abschaltgrenze erreichen. Die Luefterstufe bleibt unveraendert. Pumpen-Vorlauf/-Ruecklauf (PumpSupplyTemp/PumpReturnTemp) sind optionale Anzeigelinks.

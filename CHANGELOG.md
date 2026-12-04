@@ -1,3 +1,10 @@
+## 2.15
+- Optionale Vorlauf- und Ruecklauftemperatur der gemeinsamen Pumpe als Links auf bestehende Float-Variablen.
+- Je Heizgeblaese Frostschutz Ein/Aus mit nativem ~Switch-Profil. Temperaturgrenzen im Konfigurationsformular.
+- Bei Aktivierung sofort Ventil auf 100 % und Pumpe EIN; Frostschutz bleibt bis zur oberen Temperaturgrenze aktiv, danach erneute Aktivierung bei Unterschreiten der unteren Grenze.
+- Schutz wird ausgeloest, wenn mindestens einer der zugeordneten Vor-/Ruecklaufsensoren zu kalt ist, und erst beendet, wenn alle vorhandenen Sensoren warm genug sind.
+- Frostschutz hat Vorrang vor normaler Ventilsteuerung und wird in der Pumpenbedarfsermittlung beruecksichtigt. Keine zusaetzlichen Messwertkopien.
+
 ## 2.14
 - Fehler beim Uebernehmen der Konfiguration behoben: Die alte AUTO-Assoziation (Wert 3) wird nur geloescht, wenn sie in HGC.Mode tatsaechlich existiert.
 - Keine Aenderungen an Wochenplaenen, Vorheizauftraegen, Geraetezuordnungen oder der Ventilsteuerung.

@@ -192,6 +192,34 @@
             "minimum": 1,
             "maximum": 3
           }
+        },
+        {
+          "caption": "Frost EIN °C",
+          "name": "FrostOn",
+          "width": "95px",
+          "add": 5.0,
+          "visible": false,
+          "edit": {
+            "type": "NumberSpinner",
+            "caption": "Frostschutz Einschalten unter °C",
+            "minimum": -30,
+            "maximum": 50,
+            "digits": 1
+          }
+        },
+        {
+          "caption": "Frost AUS °C",
+          "name": "FrostOff",
+          "width": "95px",
+          "add": 10.0,
+          "visible": false,
+          "edit": {
+            "type": "NumberSpinner",
+            "caption": "Frostschutz Beenden ab °C",
+            "minimum": -29,
+            "maximum": 60,
+            "digits": 1
+          }
         }
       ],
       "loadValuesFromConfiguration": false,
@@ -309,6 +337,22 @@
           "caption": "Vorheizen Phase 2 - Stufe (1-3)",
           "minimum": 1,
           "maximum": 3
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "FrostOn",
+          "caption": "Frostschutz: aktivieren unter (°C)",
+          "minimum": -30,
+          "maximum": 50,
+          "digits": 1
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "FrostOff",
+          "caption": "Frostschutz: beenden ab (°C)",
+          "minimum": -29,
+          "maximum": 60,
+          "digits": 1
         }
       ]
     },
@@ -316,6 +360,22 @@
       "type": "SelectVariable",
       "name": "PumpSwitch",
       "caption": "Gemeinsame Pumpe - schaltbare Boolean-Variable"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "PumpSupplyTemp",
+      "caption": "Gemeinsame Pumpe - Vorlauftemperatur (optional)",
+      "validVariableTypes": [
+        2
+      ]
+    },
+    {
+      "type": "SelectVariable",
+      "name": "PumpReturnTemp",
+      "caption": "Gemeinsame Pumpe - Ruecklauftemperatur (optional)",
+      "validVariableTypes": [
+        2
+      ]
     },
     {
       "type": "NumberSpinner",

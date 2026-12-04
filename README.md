@@ -1,4 +1,4 @@
-# HeizgeblaeseController v2.10
+# HeizgeblaeseController v2.15
 
 Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
 
@@ -24,3 +24,12 @@ Vorheizen wird als Aus/An-Schalter je Geblaese angezeigt. An plant die beiden Ph
 
 ### Schalterprofil (v2.10)
 Der Vorheizschalter verwendet das native IP-Symcon-Profil `~Switch` mit dessen Standardfarben. Keine eigenen Farb-Assoziationen. Bestehende Boolean-Variablen werden bei der Konfigurationsanwendung umgestellt.
+
+### Frostschutz (v2.15)
+Je Geblaese kann Frostschutz ueber den Schalter **Frostschutz** (`~Switch`) scharfgeschaltet werden. Vor-/Ruecklauf sind vorhandene Float-Variablen; mindestens eine davon muss zugeordnet sein. In der Konfiguration wird die untere Aktivierungs- und obere Abschaltgrenze (z. B. 5/10 °C) pro Geblaese eingestellt.
+
+Bei Umschalten auf **An** wird unmittelbar die Pumpe angefordert und das jeweilige Ventil auf 100 % gesetzt. Sobald beide vorhandenen Messwerte die obere Abschaltgrenze erreicht haben, endet der aktuelle Schutzlauf und Frostschutz bleibt scharf. Bei erneutem Unterschreiten der unteren Grenze an einem der Sensoren wird der Schutz wieder aktiv. **Aus** deaktiviert den Schutz und gibt das Ventil an den normalen Heizbetrieb zurueck. Der Ventilator wird durch Frostschutz nicht eingeschaltet. Ein gemeinsamer Pumpenbedarf mehrerer Geblaese wird beruecksichtigt.
+
+Die gemeinsame Pumpe kann optional zusaetzliche Vorlauf- und Ruecklauftemperaturvariablen im Konfigurationsformular erhalten, die im Pumpen-Dummy als Links erscheinen. Die Temperaturwerte der Pumpe dienen nur der Anzeige; der Frostschutz wertet die dem jeweiligen Geblaese zugeordneten Sensoren aus.
+
+**Sicherheit:** Diese softwarebasierte Regelung ersetzt keinen unabhaengigen, sicherheitsgerichteten Frostschutz. Temperaturwerte werden in der aktuellen Version nicht auf Aktualitaet/Zeitstempel ueberwacht. Bei Sensorausfall waehrend eines aktiven Schutzlaufs wird die Pumpe/100%-Oeffnung weiter angefordert und ein Fehler protokolliert. Vor dem produktiven Einsatz Schaltverhalten mit den realen Aktoren pruefen.

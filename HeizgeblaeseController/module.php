@@ -14,10 +14,13 @@ class HeizgeblaeseController extends IPSModule
         $this->RegisterPropertyInteger('WorkshopValveDefault', 100);
         $this->RegisterPropertyInteger('GarageValveDefault', 100);
         $this->RegisterPropertyInteger('RefreshSeconds', 10);
+        $this->RegisterPropertyInteger('PumpSupplyTemp', 0);
+        $this->RegisterPropertyInteger('PumpReturnTemp', 0);
         $this->RegisterPropertyBoolean('PumpWatchdog', true);
         $this->RegisterPropertyString('Fans', '[]');
         // Persistente, einmalige Vorheizauftraege je Geblaese.
         $this->RegisterAttributeString('PreheatPlans', '{}');
+        $this->RegisterAttributeString('FrostActive', '{}');
         $this->RegisterTimer('Refresh', 0, 'HGC_Refresh($_IPS[\'TARGET\']);');
     }
 
@@ -44,6 +47,8 @@ class HeizgeblaeseController extends IPSModule
             $this->EnsureFanControl($group, $key . 'ActiveWindow', 'Aktives Zeitfenster', 3,
                 '', 40, false);
             $this->MigratePreheatVariable($key);
+            $this->EnsureFanControl($group, $key . 'Frost', 'Frostschutz', 0, '~Switch', 35, true);
+            IPS_SetVariableCustomProfile($this->ManagedVariableID($key . 'Frost'), '~Switch');
             $this->EnsureFanControl($group, $key . 'Preheat', 'Vorheizen', 0,
                 '~Switch', 30, true);
             IPS_SetVariableCustomProfile($this->ManagedVariableID($key . 'Preheat'), '~Switch');
@@ -84,6 +89,8 @@ class HeizgeblaeseController extends IPSModule
                     $fan[$field] = (int) ($fan[$field] ?? 0);
                 }
                 foreach ([1, 2, 3] as $stage) { $fan['Valve' . $stage] = max(0, min(100, $fan['Valve' . $stage])); }
+                $fan['FrostOn'] = (float) ($fan['FrostOn'] ?? 5.0);
+                $fan['FrostOff'] = (float) ($fan['FrostOff'] ?? 10.0);
                 $fan['PreheatFrom'] = (string) ($fan['PreheatFrom'] ?? '06:00');
                 $fan['PreheatTo'] = (string) ($fan['PreheatTo'] ?? '08:00');
                 $fan['PreheatStage'] = max(1, min(3, (int) ($fan['PreheatStage'] ?: 1)));
@@ -159,19 +166,22 @@ class HeizgeblaeseController extends IPSModule
                     $this->DeleteLegacyChild($schedule, 'Weekplan');
                     $this->DeleteLegacyChild($group, 'Group' . $key . 'Schedule');
                 }
-                foreach (['Mode','Stage','ActiveWindow','Preheat','ValvePosition','TemperatureFloat','ReturnTemperature','RoomTemperature'] as $suffix) {
+                foreach (['Mode','Stage','ActiveWindow','Preheat','Frost','ValvePosition','TemperatureFloat','ReturnTemperature','RoomTemperature'] as $suffix) {
                     $this->DeleteLegacyChild($group, 'L_' . $key . $suffix);
                 }
-                foreach (['Mode','Stage','ActiveWindow','Preheat'] as $suffix) {
+                foreach (['Mode','Stage','ActiveWindow','Preheat','Frost'] as $suffix) {
                     $this->DeleteLegacyChild($group, $key . $suffix);
                 }
                 $this->DeleteLegacyChild($this->InstanceID, 'Group' . $key);
             }
-            foreach (['Mode','Stage','ActiveWindow','Preheat'] as $suffix) {
+            foreach (['Mode','Stage','ActiveWindow','Preheat','Frost'] as $suffix) {
                 $this->DeleteLegacyChild($this->InstanceID, $key . $suffix);
             }
             $this->SetBuffer($key . 'DemandStage', '0');
             $this->SetBuffer($key . 'ScheduleOverride', '');
+            $states = $this->FrostStates();
+            unset($states[$key]);
+            $this->SaveFrostStates($states);
             $plans = $this->GetPreheatPlans();
             if (isset($plans[$key])) { unset($plans[$key]); $this->SavePreheatPlans($plans); }
         }
@@ -245,6 +255,7 @@ class HeizgeblaeseController extends IPSModule
             if ($Ident === $key . 'Mode') { $this->SetMode($key, (int) $Value); return; }
             if ($Ident === $key . 'Stage') { $this->SetStage($key, (int) $Value); return; }
             if ($Ident === $key . 'Preheat') { $this->SetPreheat($key, (bool) $Value); return; }
+            if ($Ident === $key . 'Frost') { $this->SetFrost($key, (bool) $Value); return; }
         }
         throw new Exception('Unbekannte Aktion: ' . $Ident);
     }
@@ -536,7 +547,7 @@ class HeizgeblaeseController extends IPSModule
             $this->WriteIfDifferent('PumpSwitch', true);
             // Nachweisbare Pumpenrueckmeldung kann bei MQTT asynchron eintreffen.
             // Hier ist nur die erfolgreiche Schaltanforderung sichergestellt.
-            $this->WriteIfDifferent($key . 'Valve', $valve);
+            $this->WriteIfDifferent($key . 'Valve', $this->IsFrostActive($key) ? 100 : $valve);
         }
         // Erst abfallende Ausgaenge, dann anziehende (kein Zwischenzustand Stufe 3 bei 1->2).
         foreach ([1, 2] as $output) {
@@ -552,7 +563,7 @@ class HeizgeblaeseController extends IPSModule
             }
         }
         if ($stage === 0) {
-            $this->WriteIfDifferent($key . 'Valve', 0);
+            if (!$this->IsFrostActive($key)) { $this->WriteIfDifferent($key . 'Valve', 0); }
         }
         if ($stage === 0) {
             $this->SetBuffer($key . 'DemandStage', '0');
@@ -680,7 +691,7 @@ class HeizgeblaeseController extends IPSModule
                 $actual = $this->CurrentStage($key);
                 $needChange = $actual !== $stage;
                 if (!$needChange && $this->FanProperty($key, 'Valve') > 0) {
-                    $needChange = $this->ReadValve($key) !== $valve;
+                    $needChange = $this->ReadValve($key) !== ($this->IsFrostActive($key) ? 100 : $valve);
                 }
                 if ($needChange) {
                     $this->ApplyOutput($key, $stage, $valve);
@@ -826,7 +837,9 @@ class HeizgeblaeseController extends IPSModule
                 break;
             }
         }
-        if ($property === 'PumpSwitch') { $target = $this->ReadPropertyInteger('PumpSwitch'); }
+        if (in_array($property, ['PumpSwitch', 'PumpSupplyTemp', 'PumpReturnTemp'], true)) {
+            $target = $this->ReadPropertyInteger($property);
+        }
         if ($target > 0 && IPS_VariableExists($target)
             && in_array(IPS_GetVariable($target)['VariableType'], $allowedTypes, true)) {
             if ($old !== false && IPS_GetObject($old)['ObjectType'] !== 6) {
@@ -993,19 +1006,143 @@ class HeizgeblaeseController extends IPSModule
     {
         $dummy = $this->EnsureDummy('GroupPump', 'Gemeinsame Pumpe', $this->InstanceID, 30);
         $this->LinkOriginal($dummy, 'PumpRunning', 'Pumpenstatus', 'PumpSwitch', 10, [0]);
+        $this->LinkOriginal($dummy, 'PumpSupply', 'Vorlauftemperatur', 'PumpSupplyTemp', 12, [2]);
+        $this->LinkOriginal($dummy, 'PumpReturn', 'Ruecklauftemperatur', 'PumpReturnTemp', 14, [2]);
         $this->DeleteLegacyChild($dummy, 'L_PumpDiagnostic');
         $this->DeleteLegacyChild($dummy, 'L_LastError');
     }
 
     // Wesentlicher Fix gegen Dauerlauf: auch wenn beide Luefter schon AUS sind,
     // im zyklischen Refresh pumpenschaltzustand erneut pruefen und AUS anfordern.
+    private function FrostStates()
+    {
+        $states = json_decode($this->ReadAttributeString('FrostActive'), true);
+        return is_array($states) ? $states : [];
+    }
+
+    private function SaveFrostStates($states)
+    {
+        $this->WriteAttributeString('FrostActive', json_encode($states));
+    }
+
+    private function IsFrostActive($key)
+    {
+        return !empty($this->FrostStates()[$key]);
+    }
+
+    // Frostschutz hat Vorrang vor allen Betriebsarten, aber schaltet selbst
+    // KEINEN Geblaeseausgang: nur Ventil und gemeinsame Pumpe.
+    public function SetFrost($key, $enabled)
+    {
+        $fan = $this->Fan($key);
+        if ($enabled) {
+            $this->FrostTemperatures($fan); // Sensorbelegung vor Aktivierung pruefen.
+            if ((float) $fan['FrostOff'] <= (float) $fan['FrostOn']) {
+                throw new Exception('Frostschutz: Ausschalttemperatur muss hoeher als Einschalttemperatur sein.');
+            }
+        }
+        $states = $this->FrostStates();
+        if ($enabled) {
+            // Auf AN unmittelbar Schutzfahrt starten; bis zur oberen
+            // Temperaturgrenze halten. Danach nur bei Unterschreitung reaktivieren.
+            $states[$key] = true;
+            $this->SaveFrostStates($states);
+            SetValueBoolean($this->ManagedVariableID($key . 'Frost'), true);
+            $this->WriteIfDifferent('PumpSwitch', true);
+            $this->WriteIfDifferent($key . 'Valve', 100);
+        } else {
+            unset($states[$key]);
+            $this->SaveFrostStates($states);
+            SetValueBoolean($this->ManagedVariableID($key . 'Frost'), false);
+            $this->RestoreFrostValve($key);
+            $this->ReconcilePump();
+        }
+    }
+
+    private function FrostTemperatures($fan)
+    {
+        $temperatures = [];
+        foreach (['Temp', 'ReturnTemp'] as $field) {
+            $id = (int) ($fan[$field] ?? 0);
+            if ($id <= 0) { continue; }
+            if (!IPS_VariableExists($id) || IPS_GetVariable($id)['VariableType'] !== 2) {
+                throw new Exception('Frostschutz: ungueltige Temperaturvariable ' . $field . ' bei ' . $fan['Name']);
+            }
+            $temperature = (float) GetValueFloat($id);
+            if (!is_finite($temperature)) {
+                throw new Exception('Frostschutz: ungueltiger Temperaturwert bei ' . $fan['Name']);
+            }
+            $temperatures[] = $temperature;
+        }
+        if (count($temperatures) === 0) {
+            throw new Exception('Frostschutz: Vor- oder Ruecklauftemperatur zuordnen bei ' . $fan['Name']);
+        }
+        return $temperatures;
+    }
+
+    private function RestoreFrostValve($key)
+    {
+        // Bestehende Geblaesestufe und ggf. Vorheizphase bleibt bestehen.
+        $stage = $this->CurrentStage($key);
+        $target = $stage > 0 ? $this->FanProperty($key, 'Valve' . $stage) : 0;
+        $this->WriteIfDifferent($key . 'Valve', $target);
+    }
+
+    private function EvaluateFrost()
+    {
+        $states = $this->FrostStates();
+        foreach ($this->GetFans() as $fan) {
+            $key = $fan['Key'];
+            try {
+                $armed = GetValueBoolean($this->ManagedVariableID($key . 'Frost'));
+                $active = !empty($states[$key]);
+                if (!$armed) {
+                    if ($active) {
+                        unset($states[$key]);
+                        $this->SaveFrostStates($states);
+                        $this->RestoreFrostValve($key);
+                    }
+                    continue;
+                }
+                $on = (float) $fan['FrostOn'];
+                $off = (float) $fan['FrostOff'];
+                if ($off <= $on) { throw new Exception('Frostschutz: Ausschaltgrenze muss groesser als Einschaltgrenze sein.'); }
+                $temps = $this->FrostTemperatures($fan);
+                // Aktiv bis BEIDE Sensoren >= Ausschaltwert, sofern vorhanden.
+                if ($active && min($temps) >= $off) {
+                    unset($states[$key]);
+                    $this->SaveFrostStates($states);
+                    $active = false;
+                    $this->RestoreFrostValve($key);
+                } elseif (!$active && min($temps) < $on) {
+                    $states[$key] = true;
+                    $this->SaveFrostStates($states);
+                    $active = true;
+                }
+                if ($active) {
+                    $this->WriteIfDifferent('PumpSwitch', true);
+                    $this->WriteIfDifferent($key . 'Valve', 100);
+                }
+            } catch (Throwable $e) {
+                // Fehler bei Sensoren: laufenden Frostschutz nicht ausschalten.
+                $this->Error($fan['Name'] . ': ' . $e->getMessage());
+                if (!empty($states[$key])) {
+                    try {
+                        $this->WriteIfDifferent('PumpSwitch', true);
+                        $this->WriteIfDifferent($key . 'Valve', 100);
+                    } catch (Throwable $inner) { $this->Error('Frostschutz-Schaltfehler: ' . $inner->getMessage()); }
+                }
+            }
+        }
+    }
+
     private function ReconcilePump()
     {
         $demand = false;
         foreach ($this->GetFans() as $fan) {
             $key = $fan['Key'];
             try {
-                if ($this->CurrentStage($key) > 0 || (int) $this->GetBuffer($key . 'DemandStage') > 0) {
+                if ($this->IsFrostActive($key) || $this->CurrentStage($key) > 0 || (int) $this->GetBuffer($key . 'DemandStage') > 0) {
                     $demand = true;
                 }
             } catch (Throwable $e) {
@@ -1035,6 +1172,7 @@ class HeizgeblaeseController extends IPSModule
     {
         $this->EvaluatePreheat();
         $this->EvaluateSchedules();
+        $this->EvaluateFrost();
         $this->RefreshStatus();
     }
 }
