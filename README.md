@@ -1,4 +1,4 @@
-# HeizgeblaeseController v2.15
+# HeizgeblaeseController v2.16
 
 Ein zentraler Controller fuer beliebig viele dreistufige Heizgeblaese an einer gemeinsamen Pumpe.
 
@@ -33,3 +33,6 @@ Bei Umschalten auf **An** wird unmittelbar die Pumpe angefordert und das jeweili
 Die gemeinsame Pumpe kann optional zusaetzliche Vorlauf- und Ruecklauftemperaturvariablen im Konfigurationsformular erhalten, die im Pumpen-Dummy als Links erscheinen. Die Temperaturwerte der Pumpe dienen nur der Anzeige; der Frostschutz wertet die dem jeweiligen Geblaese zugeordneten Sensoren aus.
 
 **Sicherheit:** Diese softwarebasierte Regelung ersetzt keinen unabhaengigen, sicherheitsgerichteten Frostschutz. Temperaturwerte werden in der aktuellen Version nicht auf Aktualitaet/Zeitstempel ueberwacht. Bei Sensorausfall waehrend eines aktiven Schutzlaufs wird die Pumpe/100%-Oeffnung weiter angefordert und ein Fehler protokolliert. Vor dem produktiven Einsatz Schaltverhalten mit den realen Aktoren pruefen.
+
+### Wochenplan-Korrektur (v2.16)
+Neue AUS-Aktion verwendet ID 4 statt 0, da aktuelle IP-Symcon-Versionen keine Aktions-ID 0 anlegen lassen. Bereits vorhandene AUS-Schaltpunkte mit ID 0 werden unter Beibehaltung von Wochentag und Uhrzeit auf ID 4 umgestellt. Die Stufen 1 bis 3 und deren Zeitpunkte bleiben unveraendert.

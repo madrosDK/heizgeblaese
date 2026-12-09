@@ -1,3 +1,9 @@
+## 2.16
+- Fehler beim Uebernehmen der Konfiguration behoben: Wochenplan-Aktions-IDs muessen groesser als 0 sein.
+- AUS verwendet jetzt ID 4, Stufe 1/2/3 behalten ihre bisherigen IDs.
+- Vorhandene AUS-Schaltpunkte mit alter ActionID 0 werden gezielt auf 4 migriert; alle Zeitangaben und Stufen-Schaltpunkte bleiben erhalten.
+- Die alte Aktion 0 wird nur bei nachgewiesener Existenz und ohne verbliebene Referenzen entfernt.
+
 ## 2.15
 - Optionale Vorlauf- und Ruecklauftemperatur der gemeinsamen Pumpe als Links auf bestehende Float-Variablen.
 - Je Heizgeblaese Frostschutz Ein/Aus mit nativem ~Switch-Profil. Temperaturgrenzen im Konfigurationsformular.

@@ -645,19 +645,52 @@ class HeizgeblaeseController extends IPSModule
                 IPS_SetEventScheduleGroup($id, $day, 1 << ($day - 1));
             }
         }
-        // Bestehende Wochenplan-Schaltpunkte niemals automatisch umschreiben.
-        // Im WebFront wird beim Erstellen eines neuen Blocks je nach Version
-        // oft die letzte Aktion vorgeschlagen: daher AUS zusaetzlich ans Ende.
-        IPS_SetEventScheduleAction($id, 0, 'AUS', 0x777777, 'HGC_Refresh(' . $this->InstanceID . ');');
+
+        // Aktuelle IP-Symcon-Versionen erlauben neue Aktionen nur mit ID > 0.
+        // Bestehende Stufen behalten die IDs 1 bis 3. AUS bekommt ID 4,
+        // damit es im grafischen Wochenplan als letzte Aktion erscheint.
         foreach ([1 => 0x2879C8, 2 => 0x39A672, 3 => 0xE6A23C] as $index => $color) {
-            IPS_SetEventScheduleAction($id, $index, 'Stufe ' . $index, $color, 'HGC_Refresh(' . $this->InstanceID . ');');
+            IPS_SetEventScheduleAction($id, $index, 'Stufe ' . $index, $color,
+                'HGC_Refresh(' . $this->InstanceID . ');');
         }
-        // Alte Zusatzaktion 4 nur entfernen, falls kein Schaltpunkt darauf verweist.
-        // Andernfalls bleibt sie als AUS erhalten, um bestehende Plaene zu schuetzen.
-        if (!$this->ScheduleUsesAction($id, 4)) {
-            @IPS_SetEventScheduleAction($id, 4, '', 0, '');
-        } else {
-            IPS_SetEventScheduleAction($id, 4, 'AUS (Bestand)', 0x777778, 'HGC_Refresh(' . $this->InstanceID . ');');
+        IPS_SetEventScheduleAction($id, 4, 'AUS', 0x777777,
+            'HGC_Refresh(' . $this->InstanceID . ');');
+
+        // Migration nur der frueheren AUS-Schaltpunkte (ID 0):
+        // Gruppen, Zeiten und alle Stufe-1/2/3-Schaltpunkte bleiben erhalten.
+        // Ein Fehlschlag muss sichtbar sein, um nicht unbemerkt Heizzeiten
+        // zu veraendern. Eine erneute Konfigurationsanwendung ist sicher.
+        $event = IPS_GetEvent($id);
+        foreach (($event['ScheduleGroups'] ?? []) as $group) {
+            $groupID = (int) ($group['ID'] ?? -1);
+            foreach (($group['Points'] ?? []) as $point) {
+                if ((int) ($point['ActionID'] ?? -1) !== 0) {
+                    continue;
+                }
+                $pointID = (int) ($point['ID'] ?? $point['PointID'] ?? -1);
+                if ($groupID < 0 || $pointID < 0) {
+                    throw new Exception('Wochenplan: alter AUS-Schaltpunkt konnte nicht eindeutig zugeordnet werden.');
+                }
+                $start = $point['Start'] ?? [];
+                $ok = IPS_SetEventScheduleGroupPoint($id, $groupID, $pointID,
+                    (int) ($start['Hour'] ?? 0), (int) ($start['Minute'] ?? 0),
+                    (int) ($start['Second'] ?? 0), 4);
+                if (!$ok) {
+                    throw new Exception('Wochenplan: AUS-Schaltpunkt ' . $pointID . ' konnte nicht migriert werden.');
+                }
+            }
+        }
+
+        // Vorhandene Alt-Aktion 0 nur loeschen, wenn sie wirklich existiert.
+        // Keine neuen Aktionen mit ID 0 anlegen; keine Stufen verschieben.
+        if (!$this->ScheduleUsesAction($id, 0)) {
+            $event = IPS_GetEvent($id);
+            foreach (($event['ScheduleActions'] ?? []) as $action) {
+                if ((int) ($action['ID'] ?? -1) === 0) {
+                    IPS_SetEventScheduleAction($id, 0, '', 0, '');
+                    break;
+                }
+            }
         }
         if ($fresh) {
             IPS_SetEventActive($id, true);
