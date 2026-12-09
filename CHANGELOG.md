@@ -1,3 +1,9 @@
+## 2.17
+- Fehler der Version 2.16 beim Anwenden der Konfiguration behoben: keine Kollision mehr zwischen Farben der alten AUS-Aktion 0 und der neuen AUS-Aktion 4.
+- Keine automatische Migration oder Loeschung von Schaltpunkten/Aktionen. Bestehende Wochenplaene und alle Zeitangaben bleiben unberuehrt.
+- Fehlende Aktion 4 wird mit einer eindeutigen Farbe angelegt; bereits vorhandene Aktionen werden nicht erneut ueberschrieben.
+- Bei neuen Wochenplaenen werden Stufen 1 bis 3 und AUS (4) angelegt.
+
 ## 2.16
 - Fehler beim Uebernehmen der Konfiguration behoben: Wochenplan-Aktions-IDs muessen groesser als 0 sein.
 - AUS verwendet jetzt ID 4, Stufe 1/2/3 behalten ihre bisherigen IDs.

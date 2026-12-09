@@ -646,50 +646,55 @@ class HeizgeblaeseController extends IPSModule
             }
         }
 
-        // Aktuelle IP-Symcon-Versionen erlauben neue Aktionen nur mit ID > 0.
-        // Bestehende Stufen behalten die IDs 1 bis 3. AUS bekommt ID 4,
-        // damit es im grafischen Wochenplan als letzte Aktion erscheint.
-        foreach ([1 => 0x2879C8, 2 => 0x39A672, 3 => 0xE6A23C] as $index => $color) {
-            IPS_SetEventScheduleAction($id, $index, 'Stufe ' . $index, $color,
-                'HGC_Refresh(' . $this->InstanceID . ');');
-        }
-        IPS_SetEventScheduleAction($id, 4, 'AUS', 0x777777,
-            'HGC_Refresh(' . $this->InstanceID . ');');
-
-        // Migration nur der frueheren AUS-Schaltpunkte (ID 0):
-        // Gruppen, Zeiten und alle Stufe-1/2/3-Schaltpunkte bleiben erhalten.
-        // Ein Fehlschlag muss sichtbar sein, um nicht unbemerkt Heizzeiten
-        // zu veraendern. Eine erneute Konfigurationsanwendung ist sicher.
+        // Bereits konfigurierte Wochenplaene NICHT migrieren: Alte AUS-Aktion 0
+        // ist laut IP-Symcon-API zulaessig und darf bestehen bleiben.
+        // Die Schaltpunkte und vorhandenen Aktionen werden nie veraendert.
         $event = IPS_GetEvent($id);
-        foreach (($event['ScheduleGroups'] ?? []) as $group) {
-            $groupID = (int) ($group['ID'] ?? -1);
-            foreach (($group['Points'] ?? []) as $point) {
-                if ((int) ($point['ActionID'] ?? -1) !== 0) {
-                    continue;
-                }
-                $pointID = (int) ($point['ID'] ?? $point['PointID'] ?? -1);
-                if ($groupID < 0 || $pointID < 0) {
-                    throw new Exception('Wochenplan: alter AUS-Schaltpunkt konnte nicht eindeutig zugeordnet werden.');
-                }
-                $start = $point['Start'] ?? [];
-                $ok = IPS_SetEventScheduleGroupPoint($id, $groupID, $pointID,
-                    (int) ($start['Hour'] ?? 0), (int) ($start['Minute'] ?? 0),
-                    (int) ($start['Second'] ?? 0), 4);
-                if (!$ok) {
-                    throw new Exception('Wochenplan: AUS-Schaltpunkt ' . $pointID . ' konnte nicht migriert werden.');
-                }
+        $actions = [];
+        $usedColors = [];
+        foreach (($event['ScheduleActions'] ?? []) as $action) {
+            $actionID = (int) ($action['ID'] ?? -1);
+            if ($actionID < 0) {
+                continue;
+            }
+            $actions[$actionID] = true;
+            if (isset($action['Color'])) {
+                $usedColors[(int) $action['Color']] = true;
             }
         }
 
-        // Vorhandene Alt-Aktion 0 nur loeschen, wenn sie wirklich existiert.
-        // Keine neuen Aktionen mit ID 0 anlegen; keine Stufen verschieben.
-        if (!$this->ScheduleUsesAction($id, 0)) {
-            $event = IPS_GetEvent($id);
-            foreach (($event['ScheduleActions'] ?? []) as $action) {
-                if ((int) ($action['ID'] ?? -1) === 0) {
-                    IPS_SetEventScheduleAction($id, 0, '', 0, '');
+        $script = 'HGC_Refresh(' . $this->InstanceID . ');';
+        foreach ([1 => 0x2879C8, 2 => 0x39A672, 3 => 0xE6A23C] as $stage => $color) {
+            if (!isset($actions[$stage])) {
+                if (!IPS_SetEventScheduleAction($id, $stage, 'Stufe ' . $stage, $color, $script)) {
+                    throw new Exception('Wochenplan: Stufe ' . $stage . ' konnte nicht angelegt werden.');
+                }
+                $usedColors[$color] = true;
+            }
+        }
+
+        // AUS als letzte Auswahl anbieten (ID 4); auch bei altem AUS=0.
+        // Eindeutige Farbe verhindert die in v2.16 gemeldete Kollision.
+        // Alte Schaltpunkte mit ID 0 bleiben dabei vollstaendig erhalten.
+        if (!isset($actions[4])) {
+            $color = 0x777777;
+            foreach ([0x777777, 0x777778, 0x666667, 0x666668, 0x888889] as $candidate) {
+                if (!isset($usedColors[$candidate])) {
+                    $color = $candidate;
                     break;
                 }
+            }
+            if (isset($usedColors[$color])) {
+                // Kein unbemerkter Farbkonflikt, auch bei Sonderprofilen.
+                for ($candidate = 0x707070; $candidate <= 0x7070FF; $candidate++) {
+                    if (!isset($usedColors[$candidate])) {
+                        $color = $candidate;
+                        break;
+                    }
+                }
+            }
+            if (!IPS_SetEventScheduleAction($id, 4, 'AUS', $color, $script)) {
+                throw new Exception('Wochenplan: AUS-Aktion konnte nicht angelegt werden.');
             }
         }
         if ($fresh) {
